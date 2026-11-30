@@ -144,6 +144,16 @@ describe('apex.mutation.test.run message bundle', () => {
     )
   })
 
+  it('Given a refused org, When error.productionOrg is rendered against the real bundle, Then it names the orgs a run may target and says dry runs are refused too', () => {
+    // Act
+    const sut = messages.getMessage('error.productionOrg')
+
+    // Assert
+    expect(sut).toBe(
+      'The target org is not a sandbox, a scratch org or a Developer Edition org. Mutation testing replaces the class under test on the target org while its tests run and is only allowed on those orgs (Trailhead playgrounds are Developer Edition orgs), dry runs included.'
+    )
+  })
+
   it('Given unresolved type names and a reason, When info.typeResolutionDegraded is rendered against the real bundle, Then the exact shipped sentence is produced', () => {
     // Arrange
     const names = 'Foo, Bar'

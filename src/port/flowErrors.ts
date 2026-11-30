@@ -4,17 +4,6 @@
 // apexClassErrors.ts. Org-supplied values travel on fields, never only in
 // the super() message, so the command decides how they are displayed.
 
-// The org is neither a sandbox (scratch orgs included) nor a Developer
-// Edition org (Trailhead playgrounds included).
-export class ProductionOrgError extends Error {
-  constructor() {
-    super(
-      'Flow mutation testing only runs against a sandbox, scratch or Developer Edition org'
-    )
-    this.name = 'ProductionOrgError'
-  }
-}
-
 // FlowTests of a namespaced org cannot be run by name: the runner answers
 // "Invalid ID or name" to every form the plugin can send.
 export class FlowNamespacedOrgError extends Error {

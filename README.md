@@ -52,6 +52,8 @@ Fast unit tests are crucial for mutation testing as each detected mutation is de
 
 The more the test interacts with the database (dml or soql) the more times the test will take
 
+**It never runs against a production org.** Each mutant replaces the class under test on the target org and is the code that org runs while its tests execute; the original is only put back when the run ends. Both commands therefore refuse any org that is not a sandbox, a scratch org or a Developer Edition org — dry runs included, with no flag to override it.
+
 ### Test Coverage Requirements
 
 To maximize the benefits of mutation testing, your test class(es) should have very high code coverage (ideally 100%) **AND** meaningful assert. Here's why:
@@ -671,6 +673,10 @@ DESCRIPTION
 
   The plugin provides insights into how trustworthy your test suite is by measuring its ability to catch intentional
   code changes.
+
+  The command refuses to run against a production org: each mutant replaces the class under test on the target org while
+  its tests run, and the original is only put back when the run ends. Target a sandbox, a scratch org or a Developer
+  Edition org.
 
 EXAMPLES
   Run mutation testing on a class with its test file:

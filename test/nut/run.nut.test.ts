@@ -122,6 +122,7 @@ import {
   ApexClassNotMutableError,
   ApexClassUnqualifiedError,
 } from '../../src/port/apexClassErrors.js'
+import { ProductionOrgError } from '../../src/port/organizationErrors.js'
 import { ApexMutationHTMLReporter } from '../../src/reporter/HTMLReporter.js'
 import { ApexClassValidator } from '../../src/service/apexClassValidator.js'
 import { ConfigReader } from '../../src/service/configReader.js'
@@ -568,6 +569,38 @@ describe('apex mutation test run NUT', () => {
       expect(withSuiteCmd.warn).not.toHaveBeenCalled()
       expect(dryRunClassOnlyCmd.warn).not.toHaveBeenCalled()
       expect(dryRunWithSuiteCmd.warn).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('Given an org the engine refuses', () => {
+    it.each([[false], [true]])(
+      'When it is a production org (dry run: %s), Then the run rejects with error.productionOrg before anything is validated',
+      async dryRun => {
+        // Arrange
+        vi.mocked(createOrgEngine).mockRejectedValue(new ProductionOrgError())
+        const sut = buildCommand(['-c', 'MyClass', '-t', 'MyClassTest'], {
+          'dry-run': dryRun,
+        })
+
+        // Act & Assert
+        await expect(sut.run()).rejects.toThrow('error.productionOrg')
+        expect(mockMessages.createError).toHaveBeenCalledWith(
+          'error.productionOrg'
+        )
+        expect(ApexClassValidator).not.toHaveBeenCalled()
+        expect(MutationTestingService).not.toHaveBeenCalled()
+      }
+    )
+
+    it('When the engine fails for any other reason, Then that failure is rethrown untouched', async () => {
+      // Arrange
+      const failure = new Error('INVALID_SESSION_ID')
+      vi.mocked(createOrgEngine).mockRejectedValue(failure)
+      const sut = buildCommand(['-c', 'MyClass', '-t', 'MyClassTest'])
+
+      // Act & Assert
+      await expect(sut.run()).rejects.toBe(failure)
+      expect(mockMessages.createError).not.toHaveBeenCalled()
     })
   })
 

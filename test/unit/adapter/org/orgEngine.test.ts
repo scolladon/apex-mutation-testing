@@ -10,6 +10,7 @@ import { createOrgEngine } from '../../../../src/adapter/org/orgEngine.js'
 import { OrgMutationTestBed } from '../../../../src/adapter/org/orgMutationTestBed.js'
 import { OrgSObjectSchemaProvider } from '../../../../src/adapter/org/orgSObjectSchemaProvider.js'
 import type { EngineContext } from '../../../../src/port/executionEngine.js'
+import { ProductionOrgError } from '../../../../src/port/organizationErrors.js'
 
 vi.mock('../../../../src/adapter/org/apexClassRepository.js')
 vi.mock('../../../../src/adapter/org/apexSettingsRepository.js')
@@ -24,6 +25,7 @@ vi.mock('../../../../src/adapter/org/organizationRepository.js')
 describe('createOrgEngine', () => {
   let ctx: EngineContext
   const orgNamespace = 'acme'
+  const readOrganizationKind = vi.fn()
 
   beforeEach(() => {
     // Arrange
@@ -31,9 +33,14 @@ describe('createOrgEngine', () => {
       connection: {} as Connection,
       notify: vi.fn(),
     }
+    readOrganizationKind.mockResolvedValue({
+      isSandbox: true,
+      organizationType: 'Enterprise Edition',
+      namespacePrefix: orgNamespace,
+    })
     vi.mocked(OrganizationRepository).mockImplementation(
       class {
-        readNamespacePrefix = vi.fn().mockResolvedValue(orgNamespace)
+        readOrganizationKind = readOrganizationKind
       } as unknown as new (
         connection: Connection
       ) => OrganizationRepository
@@ -159,56 +166,91 @@ describe('createOrgEngine', () => {
     )
   })
 
-  it('Given readNamespacePrefix rejects, When creating the org engine, Then the run does not abort, the namespace degrades to null and notify carries the rejection', async () => {
-    // Arrange — this is the first org round-trip of every run, firing before
-    // class validation and before any progress output; a real org (or a
-    // local aer server that does not support this query) must never abort
-    // the whole run over what is pure optional enrichment.
-    const failure = new Error('EXCEEDED_ID_LIMIT')
-    vi.mocked(OrganizationRepository).mockImplementation(
-      class {
-        readNamespacePrefix = vi.fn().mockRejectedValue(failure)
-      } as unknown as new (
-        connection: Connection
-      ) => OrganizationRepository
-    )
+  it('Given an org without a namespace, When creating the org engine, Then null reaches the source and the schema', async () => {
+    // Arrange
+    readOrganizationKind.mockResolvedValue({
+      isSandbox: true,
+      organizationType: 'Developer Edition',
+      namespacePrefix: null,
+    })
 
     // Act
     await createOrgEngine(ctx)
 
     // Assert
-    expect(ctx.notify).toHaveBeenCalledWith({
-      kind: 'type-resolution-degraded',
-      typeNames: [],
-      error: failure,
-    })
     expect(vi.mocked(OrgApexSourceProvider).mock.calls[0][4]).toBeNull()
-    expect(vi.mocked(OrgSObjectSchemaProvider)).toHaveBeenCalledWith(
-      ctx.connection,
-      ctx.notify,
-      null
-    )
+    expect(vi.mocked(OrgSObjectSchemaProvider).mock.calls[0][2]).toBeNull()
   })
 
-  it('Given readNamespacePrefix rejects with a non-Error value, When creating the org engine, Then notify carries an Error wrapping that value', async () => {
-    // Arrange — a non-Error rejection value drives the false arm of the
-    // instanceof normalisation.
-    vi.mocked(OrganizationRepository).mockImplementation(
-      class {
-        readNamespacePrefix = vi.fn().mockRejectedValue('boom')
-      } as unknown as new (
-        connection: Connection
-      ) => OrganizationRepository
+  describe('the org a run may target', () => {
+    it.each([
+      ['a sandbox of any edition', true, 'Enterprise Edition'],
+      ['a scratch org', true, 'Developer Edition'],
+      [
+        'a Developer Edition org that is not a sandbox',
+        false,
+        'Developer Edition',
+      ],
+    ])(
+      'Given %s, When creating the org engine, Then the engine is handed over',
+      async (_label, isSandbox, organizationType) => {
+        // Arrange
+        readOrganizationKind.mockResolvedValue({
+          isSandbox,
+          organizationType,
+          namespacePrefix: null,
+        })
+
+        // Act
+        const sut = await createOrgEngine(ctx)
+
+        // Assert
+        expect(sut.testBed).toBe(
+          vi.mocked(OrgMutationTestBed).mock.instances[0]
+        )
+      }
     )
 
-    // Act
-    await createOrgEngine(ctx)
+    it.each([
+      ['a production org', 'Enterprise Edition'],
+      ['an edition spelled otherwise', 'developer edition'],
+      ['an org that reports no edition', null],
+    ])(
+      'Given %s that is not a sandbox, When creating the org engine, Then it refuses with a ProductionOrgError before any port exists',
+      async (_label, organizationType) => {
+        // Arrange
+        readOrganizationKind.mockResolvedValue({
+          isSandbox: false,
+          organizationType,
+          namespacePrefix: null,
+        })
 
-    // Assert
-    const [notice] = (ctx.notify as ReturnType<typeof vi.fn>).mock.calls[0] as [
-      { error?: Error },
-    ]
-    expect(notice.error).toBeInstanceOf(Error)
-    expect(notice.error?.message).toContain('boom')
+        // Act
+        const caught = await createOrgEngine(ctx).catch(
+          (error: unknown) => error
+        )
+
+        // Assert — no test bed means no write can reach the org, and no
+        // source means a dry run cannot go on either
+        expect(caught).toBeInstanceOf(ProductionOrgError)
+        expect(vi.mocked(OrgMutationTestBed)).not.toHaveBeenCalled()
+        expect(vi.mocked(OrgApexSourceProvider)).not.toHaveBeenCalled()
+        expect(vi.mocked(OrgSObjectSchemaProvider)).not.toHaveBeenCalled()
+      }
+    )
+
+    it('Given an org whose kind cannot be read, When creating the org engine, Then that failure stops the run: an unknown org is no proof of a sandbox', async () => {
+      // Arrange
+      const failure = new Error('INVALID_SESSION_ID')
+      readOrganizationKind.mockRejectedValue(failure)
+
+      // Act
+      const caught = await createOrgEngine(ctx).catch((error: unknown) => error)
+
+      // Assert
+      expect(caught).toBe(failure)
+      expect(vi.mocked(OrgMutationTestBed)).not.toHaveBeenCalled()
+      expect(ctx.notify).not.toHaveBeenCalled()
+    })
   })
 })

@@ -6,8 +6,8 @@ import type {
 import {
   FlowApiVersionTooLowError,
   FlowNamespacedOrgError,
-  ProductionOrgError,
 } from '../../port/flowErrors.js'
+import { ProductionOrgError } from '../../port/organizationErrors.js'
 import { ApexClassRepository } from './apexClassRepository.js'
 import { ApexSettingsRepository } from './apexSettingsRepository.js'
 import { ApexTestRunner } from './apexTestRunner.js'
@@ -27,32 +27,32 @@ import { OrgFlowTestBed } from './orgFlowTestBed.js'
 import { OrgMutationTestBed } from './orgMutationTestBed.js'
 import { OrgSObjectSchemaProvider } from './orgSObjectSchemaProvider.js'
 
-const toError = (value: unknown): Error =>
-  value instanceof Error ? value : new Error(String(value))
+// The orgs a run may target: sandboxes and scratch orgs, and Developer
+// Edition orgs — Trailhead playgrounds included — which report
+// IsSandbox = false. An allow-list with no bypass: production has no way in.
+const DEVELOPER_EDITION = 'Developer Edition'
 
-// A failed read must degrade, never abort: this is the first org round-trip
-// of every run, firing before class validation and before any progress
-// output, and it is unconditional — a run that mints no bare aliases at all
-// still pays for it. The org backend is not always a real Salesforce org
-// (this repo also runs against a local aer server reached as an org alias),
-// so an unguarded rejection here would turn a working feature into a hard
-// abort over what is pure optional enrichment: `null` is already a fully
-// supported answer that simply mints no bare aliases. Reported through the
-// same notice readEntityRows uses on its own rejection; no specific type
-// names are known yet at this point in the run.
-const readOrgNamespace = async (ctx: EngineContext): Promise<string | null> => {
-  try {
-    return await new OrganizationRepository(
-      ctx.connection
-    ).readNamespacePrefix()
-  } catch (error) {
-    ctx.notify({
-      kind: 'type-resolution-degraded',
-      typeNames: [],
-      error: toError(error),
-    })
-    return null
+const isMutationTestingOrg = ({
+  isSandbox,
+  organizationType,
+}: OrganizationKind): boolean =>
+  isSandbox || organizationType === DEVELOPER_EDITION
+
+// The first org round-trip of every run, and the one both engines wait for
+// before they build anything: a mutant is live code in the org while its
+// tests run, so an org outside the allow-list never gets a port, dry runs
+// included. Fails closed — a read that fails proves nothing about the org,
+// so its rejection stops the run as it is.
+const readAllowedOrganization = async (
+  ctx: EngineContext
+): Promise<OrganizationKind> => {
+  const kind = await new OrganizationRepository(
+    ctx.connection
+  ).readOrganizationKind()
+  if (!isMutationTestingOrg(kind)) {
+    throw new ProductionOrgError()
   }
+  return kind
 }
 
 const buildTestRunner = (ctx: EngineContext): ApexTestRunner =>
@@ -88,12 +88,13 @@ const buildTestBed = (
 export const createOrgEngine = async (
   ctx: EngineContext
 ): Promise<EngineBundle> => {
+  // The same read that admits the org gives its namespace, once per run and
+  // never per class or per mutant: a bare spelling is only legal source for
+  // the org's own namespace, and every class mutated in this run shares the
+  // same org.
+  const { namespacePrefix: orgNamespace } = await readAllowedOrganization(ctx)
   const apexClassRepository = new ApexClassRepository(ctx.connection)
   const apexTestRunner = buildTestRunner(ctx)
-  // Read once per run, never per class or per mutant: a bare spelling is
-  // only legal source for the org's own namespace, and every class mutated
-  // in this run shares the same org.
-  const orgNamespace = await readOrgNamespace(ctx)
   return {
     source: buildSourceProvider(ctx, apexClassRepository, orgNamespace),
     schema: new OrgSObjectSchemaProvider(
@@ -117,18 +118,6 @@ const assertFlowApiVersion = (apiVersion: string): void => {
   }
 }
 
-// The orgs a run may deploy and activate Flow versions in: sandboxes and
-// scratch orgs, and Developer Edition orgs — Trailhead playgrounds included —
-// which report IsSandbox = false. An allow-list with no bypass: production
-// has no way in.
-const DEVELOPER_EDITION = 'Developer Edition'
-
-const isFlowTestingOrg = ({
-  isSandbox,
-  organizationType,
-}: OrganizationKind): boolean =>
-  isSandbox || organizationType === DEVELOPER_EDITION
-
 // Every check that must hold before the Flow engine may exist runs here,
 // before any port is handed out: an org outside the allow-list never gets a
 // test bed, and neither does a dry run against one.
@@ -136,12 +125,7 @@ export const createOrgFlowEngine = async (
   ctx: EngineContext
 ): Promise<FlowEngineBundle> => {
   assertFlowApiVersion(ctx.connection.getApiVersion())
-  const kind = await new OrganizationRepository(
-    ctx.connection
-  ).readOrganizationKind()
-  if (!isFlowTestingOrg(kind)) {
-    throw new ProductionOrgError()
-  }
+  const kind = await readAllowedOrganization(ctx)
   // The test runner refuses every name the plugin can give a FlowTest in a
   // namespaced org ("Invalid ID or name"), so such an org is refused before
   // anything is read from it.

@@ -9,6 +9,7 @@ import {
 } from '../../../../port/apexClassErrors.js'
 import type { ApexSourceProvider } from '../../../../port/apexSourceProvider.js'
 import type { EngineBundle } from '../../../../port/executionEngine.js'
+import { ProductionOrgError } from '../../../../port/organizationErrors.js'
 import { ApexMutationHTMLReporter } from '../../../../reporter/HTMLReporter.js'
 import { ApexClassValidator } from '../../../../service/apexClassValidator.js'
 import { ConfigReader } from '../../../../service/configReader.js'
@@ -66,6 +67,16 @@ function renderTargetClassError(error: unknown): never {
       error.className,
       sanitizeForDisplay(error.spelling),
     ])
+  }
+  throw error
+}
+
+// The engine refuses an org outside its allow-list before it hands out any
+// port; the refusal renders as the command's own error. Anything else is
+// rethrown untouched.
+function renderEngineError(error: unknown): never {
+  if (error instanceof ProductionOrgError) {
+    throw messages.createError('error.productionOrg')
   }
   throw error
 }
@@ -159,7 +170,7 @@ export default class ApexMutationTest extends SfCommand<ApexMutationTestResult> 
     const engine = await createOrgEngine({
       connection,
       notify: notice => reportEngineNotice(notice, this.spinner, messages),
-    })
+    }).catch(renderEngineError)
 
     return this.mutate(engine, flags)
   }

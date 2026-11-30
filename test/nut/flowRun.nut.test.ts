@@ -7,9 +7,9 @@ import type { FlowEngineBundle } from '../../src/port/executionEngine.js'
 import {
   FlowLeftoverVersionError,
   FlowRestoreError,
-  ProductionOrgError,
 } from '../../src/port/flowErrors.js'
 import type { FlowTestBed } from '../../src/port/flowTestBed.js'
+import { ProductionOrgError } from '../../src/port/organizationErrors.js'
 import { flowTestXml, recordTriggeredFlowXml } from '../utils/flowFixtures.js'
 
 // Command-level: the real command, orchestrator, mutators and reporter, over

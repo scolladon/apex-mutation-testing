@@ -8,6 +8,8 @@ The Apex Mutation Testing plugin helps evaluate the effectiveness of your Apex t
 
 The plugin provides insights into how trustworthy your test suite is by measuring its ability to catch intentional code changes.
 
+The command refuses to run against a production org: each mutant replaces the class under test on the target org while its tests run, and the original is only put back when the run ends. Target a sandbox, a scratch org or a Developer Edition org.
+
 # flags.apex-class.summary
 
 Apex class name to mutate. A bare name reaches only the namespace that owns it; name a class from another namespace as `namespace.ClassName`.
@@ -284,6 +286,10 @@ Cannot specify both includeTestMethods and excludeTestMethods
 # error.thresholdOutOfRange
 
 Threshold must be between 0 and 100
+
+# error.productionOrg
+
+The target org is not a sandbox, a scratch org or a Developer Edition org. Mutation testing replaces the class under test on the target org while its tests run and is only allowed on those orgs (Trailhead playgrounds are Developer Edition orgs), dry runs included.
 
 # error.reportDirOutsideCwd
 
