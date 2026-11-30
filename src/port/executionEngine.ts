@@ -7,6 +7,8 @@ import type { SObjectSchemaProvider } from './sObjectSchemaProvider.js'
 
 export type EngineNotice =
   | { kind: 'sync-transport-fallback'; error: Error }
+  | { kind: 'direct-compile-fallback'; error: Error }
+  | { kind: 'composite-deploy-fallback'; error: Error }
   | { kind: 'type-resolution-degraded'; typeNames: string[]; error?: Error }
 
 export type EngineNotify = (notice: EngineNotice) => void

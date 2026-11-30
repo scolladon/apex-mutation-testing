@@ -8,10 +8,17 @@ import {
   FlowNamespacedOrgError,
 } from '../../port/flowErrors.js'
 import { ProductionOrgError } from '../../port/organizationErrors.js'
+import { ApexClassCompiler } from './apexClassCompiler.js'
+import { ApexClassDeployer } from './apexClassDeployer.js'
 import { ApexClassRepository } from './apexClassRepository.js'
 import { ApexSettingsRepository } from './apexSettingsRepository.js'
 import { ApexTestRunner } from './apexTestRunner.js'
 import { ApexTestSuiteRepository } from './apexTestSuiteRepository.js'
+import {
+  CompositeContainerRoute,
+  ContainerRoute,
+  DirectCompileRoute,
+} from './deployRoutes.js'
 import { EntityDefinitionRepository } from './entityDefinitionRepository.js'
 import { FlowMetadataRepository } from './flowMetadataRepository.js'
 import { FlowTestDiscovery } from './flowTestDiscovery.js'
@@ -74,15 +81,37 @@ const buildSourceProvider = (
     orgNamespace
   )
 
+// The order is the strategy, fastest first: one synchronous compile call,
+// then a container deploy submitted in one request, and as last resort the
+// container deploy every org offers. A route the org cannot serve is given
+// up for the rest of the run, and said so once.
+const buildDeployer = (
+  ctx: EngineContext,
+  apexClassRepository: ApexClassRepository,
+  orgNamespace: string | null
+): ApexClassDeployer =>
+  new ApexClassDeployer(
+    [
+      new DirectCompileRoute(
+        new ApexClassCompiler(ctx.connection),
+        orgNamespace
+      ),
+      new CompositeContainerRoute(apexClassRepository),
+    ],
+    new ContainerRoute(apexClassRepository),
+    (kind, error) => ctx.notify({ kind, error })
+  )
+
 const buildTestBed = (
   ctx: EngineContext,
   apexClassRepository: ApexClassRepository,
-  apexTestRunner: ApexTestRunner
+  apexTestRunner: ApexTestRunner,
+  orgNamespace: string | null
 ): OrgMutationTestBed =>
   new OrgMutationTestBed(
-    apexClassRepository,
     apexTestRunner,
-    new ApexSettingsRepository(ctx.connection)
+    new ApexSettingsRepository(ctx.connection),
+    buildDeployer(ctx, apexClassRepository, orgNamespace)
   )
 
 export const createOrgEngine = async (
@@ -102,7 +131,12 @@ export const createOrgEngine = async (
       ctx.notify,
       orgNamespace
     ),
-    testBed: buildTestBed(ctx, apexClassRepository, apexTestRunner),
+    testBed: buildTestBed(
+      ctx,
+      apexClassRepository,
+      apexTestRunner,
+      orgNamespace
+    ),
   }
 }
 

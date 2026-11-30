@@ -1,4 +1,4 @@
-import type { ApexClassRepository } from '../../../../src/adapter/org/apexClassRepository.js'
+import type { ApexClassDeployer } from '../../../../src/adapter/org/apexClassDeployer.js'
 import {
   DeploymentFailedError,
   PollTimeoutError,
@@ -49,7 +49,7 @@ const recordingHooks = () => {
 }
 
 describe('OrgMutationTestBed', () => {
-  let repository: { update: ReturnType<typeof vi.fn> }
+  let deployer: { deploy: ReturnType<typeof vi.fn> }
   let runner: {
     getTestMethodsPerLines: ReturnType<typeof vi.fn>
     runTestMethods: ReturnType<typeof vi.fn>
@@ -58,7 +58,7 @@ describe('OrgMutationTestBed', () => {
   let sut: OrgMutationTestBed
 
   beforeEach(() => {
-    repository = { update: vi.fn().mockResolvedValue({}) }
+    deployer = { deploy: vi.fn().mockResolvedValue(undefined) }
     runner = {
       getTestMethodsPerLines: vi.fn().mockResolvedValue(baselineTestResult),
       runTestMethods: vi
@@ -67,9 +67,9 @@ describe('OrgMutationTestBed', () => {
     }
     settings = { isAggregateCoverageOnly: vi.fn().mockResolvedValue(false) }
     sut = new OrgMutationTestBed(
-      repository as unknown as ApexClassRepository,
       runner as unknown as ApexTestRunner,
-      settings as unknown as ApexSettingsRepository
+      settings as unknown as ApexSettingsRepository,
+      deployer as unknown as ApexClassDeployer
     )
 
     let call = 0
@@ -90,7 +90,7 @@ describe('OrgMutationTestBed', () => {
 
       // Assert
       expect(calls).toEqual(['onVerifying', 'onVerified', 'onBaselineStarting'])
-      expect(repository.update).toHaveBeenCalledWith(mockOriginal)
+      expect(deployer.deploy).toHaveBeenCalledExactlyOnceWith(mockOriginal)
       expect(settings.isAggregateCoverageOnly).toHaveBeenCalled()
       expect(runner.getTestMethodsPerLines).toHaveBeenCalledWith(
         ['TestClassTest'],
@@ -176,7 +176,7 @@ describe('OrgMutationTestBed', () => {
     it('Given the compile deploy rejects with an Error, When prepare runs, Then it throws CompilationCheckFailedError carrying that error and never proceeds to the baseline', async () => {
       // Arrange
       const reason = new Error('compile boom')
-      repository.update.mockRejectedValue(reason)
+      deployer.deploy.mockRejectedValue(reason)
       const { hooks } = recordingHooks()
 
       // Act & Assert
@@ -191,7 +191,7 @@ describe('OrgMutationTestBed', () => {
 
     it('Given the compile deploy rejects with a non-Error value, When prepare runs, Then the wrapped reason message is String(the thrown value)', async () => {
       // Arrange
-      repository.update.mockRejectedValue('plain string compile failure')
+      deployer.deploy.mockRejectedValue('plain string compile failure')
       const { hooks } = recordingHooks()
 
       // Act & Assert
@@ -207,7 +207,7 @@ describe('OrgMutationTestBed', () => {
     it('Given a compile deploy still in flight, When prepare runs, Then the coverage setting is already being read', async () => {
       // Arrange
       let settleDeploy: (value: unknown) => void = () => undefined
-      repository.update.mockReturnValue(
+      deployer.deploy.mockReturnValue(
         new Promise(resolve => {
           settleDeploy = resolve
         })
@@ -237,14 +237,14 @@ describe('OrgMutationTestBed', () => {
       }
       process.on('unhandledRejection', onUnhandledRejection)
       const reason = new Error('compile boom')
-      repository.update.mockRejectedValue(reason)
+      deployer.deploy.mockRejectedValue(reason)
       const failingSettingsSut = new OrgMutationTestBed(
-        repository as unknown as ApexClassRepository,
         runner as unknown as ApexTestRunner,
         {
           isAggregateCoverageOnly: () =>
             Promise.reject(new Error('settings boom')),
-        } as unknown as ApexSettingsRepository
+        } as unknown as ApexSettingsRepository,
+        deployer as unknown as ApexClassDeployer
       )
       const { hooks } = recordingHooks()
 
@@ -288,7 +288,7 @@ describe('OrgMutationTestBed', () => {
       const deployError = new DeploymentFailedError(
         'Deployment failed:\n[classes/Mutation.cls:10:9] Expression cannot be a statement.'
       )
-      repository.update.mockRejectedValueOnce(deployError)
+      deployer.deploy.mockRejectedValueOnce(deployError)
 
       // Act
       const result = await sut.evaluate('mutated body', new Set(['a.b']))
@@ -307,7 +307,7 @@ describe('OrgMutationTestBed', () => {
       const { hooks } = recordingHooks()
       await sut.prepare(mockOriginal, ['TestClassTest'], hooks)
       const timeoutError = new PollTimeoutError('req-1', 'Queued')
-      repository.update.mockRejectedValueOnce(timeoutError)
+      deployer.deploy.mockRejectedValueOnce(timeoutError)
 
       // Act & Assert
       await expect(sut.evaluate('mutated body', new Set(['a.b']))).rejects.toBe(
@@ -320,7 +320,7 @@ describe('OrgMutationTestBed', () => {
       const { hooks } = recordingHooks()
       await sut.prepare(mockOriginal, ['TestClassTest'], hooks)
       const runtimeError = new Error('network down')
-      repository.update.mockRejectedValueOnce(runtimeError)
+      deployer.deploy.mockRejectedValueOnce(runtimeError)
 
       // Act & Assert
       await expect(sut.evaluate('mutated body', new Set(['a.b']))).rejects.toBe(
@@ -349,6 +349,27 @@ describe('OrgMutationTestBed', () => {
       expect(result).toBe(testRunError)
     })
 
+    it('Given an original carrying its namespace, When evaluate runs, Then the mutant is deployed as that same class with only its body replaced', async () => {
+      // Arrange — the namespace is what the deployer picks its route on.
+      const { hooks } = recordingHooks()
+      const namespaced: ApexClass = {
+        Id: TARGET_CLASS_ID,
+        Body: 'class Original {}',
+        NamespacePrefix: 'acme',
+      }
+      await sut.prepare(namespaced, ['TestClassTest'], hooks)
+
+      // Act
+      await sut.evaluate('mutated body', new Set(['a.b']))
+
+      // Assert
+      expect(deployer.deploy).toHaveBeenLastCalledWith({
+        Id: TARGET_CLASS_ID,
+        Body: 'mutated body',
+        NamespacePrefix: 'acme',
+      })
+    })
+
     it('Given the mutant compiles and the tests run, When evaluate runs, Then it resolves to an executed verdict and deploys the mutated body under the original id', async () => {
       // Arrange
       const { hooks } = recordingHooks()
@@ -361,7 +382,7 @@ describe('OrgMutationTestBed', () => {
 
       // Assert
       expect(result).toEqual({ kind: 'executed', result: testResult })
-      expect(repository.update).toHaveBeenCalledWith({
+      expect(deployer.deploy).toHaveBeenLastCalledWith({
         Id: mockOriginal.Id,
         Body: 'mutated body',
       })
@@ -369,17 +390,35 @@ describe('OrgMutationTestBed', () => {
   })
 
   describe('restore', () => {
-    it('Given prepare already ran, When restore is called with a policy, Then the original class is redeployed under that policy', async () => {
+    it.each(['run-tests', 'skip-tests'] as const)(
+      'Given prepare already ran, When restore is called with the %s policy, Then the original class is deployed back naming that policy',
+      async policy => {
+        // Arrange — naming a policy is what keeps the restore off the direct
+        // compile and on a container route
+        const { hooks } = recordingHooks()
+        await sut.prepare(mockOriginal, ['TestClassTest'], hooks)
+        deployer.deploy.mockClear()
+
+        // Act
+        await sut.restore(policy)
+
+        // Assert
+        expect(deployer.deploy).toHaveBeenCalledExactlyOnceWith(
+          mockOriginal,
+          policy
+        )
+      }
+    )
+
+    it('Given a restore the org refuses, When restore is called, Then that failure propagates untouched', async () => {
       // Arrange
       const { hooks } = recordingHooks()
       await sut.prepare(mockOriginal, ['TestClassTest'], hooks)
-      repository.update.mockResolvedValueOnce({})
+      const failure = new Error('container boom')
+      deployer.deploy.mockRejectedValueOnce(failure)
 
-      // Act
-      await sut.restore('run-tests')
-
-      // Assert
-      expect(repository.update).toHaveBeenCalledWith(mockOriginal, 'run-tests')
+      // Act & Assert
+      await expect(sut.restore('run-tests')).rejects.toBe(failure)
     })
 
     it('Given prepare has not run, When restore is called, Then it rejects rather than deploying', async () => {
@@ -387,7 +426,7 @@ describe('OrgMutationTestBed', () => {
       await expect(sut.restore('run-tests')).rejects.toThrow(
         'prepare() must run before evaluate() or restore()'
       )
-      expect(repository.update).not.toHaveBeenCalled()
+      expect(deployer.deploy).not.toHaveBeenCalled()
     })
   })
 })

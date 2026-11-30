@@ -13,10 +13,8 @@ import {
 import { timeExecution } from '../../service/timeUtils.js'
 import type { ApexClass } from '../../type/ApexClass.js'
 import type { TestMethodId } from '../../type/TestMethodId.js'
-import {
-  ApexClassRepository,
-  DeploymentFailedError,
-} from './apexClassRepository.js'
+import type { ApexClassDeployer } from './apexClassDeployer.js'
+import { DeploymentFailedError } from './apexClassRepository.js'
 import { ApexSettingsRepository } from './apexSettingsRepository.js'
 import { ApexTestRunner } from './apexTestRunner.js'
 
@@ -24,9 +22,12 @@ export class OrgMutationTestBed implements MutationTestBed {
   private original: ApexClass | undefined
 
   constructor(
-    private readonly repository: ApexClassRepository,
     private readonly runner: ApexTestRunner,
-    private readonly settings: ApexSettingsRepository
+    private readonly settings: ApexSettingsRepository,
+    // Carries every deploy of the run: the compile check, each mutant, and
+    // the restore — which names its test policy, and so only ever takes a
+    // container route.
+    private readonly deployer: ApexClassDeployer
   ) {}
 
   public async prepare(
@@ -44,7 +45,7 @@ export class OrgMutationTestBed implements MutationTestBed {
     aggregateCoverageOnly.catch(() => undefined)
     let applyMs: number
     try {
-      applyMs = (await timeExecution(() => this.repository.update(original)))
+      applyMs = (await timeExecution(() => this.deployer.deploy(original)))
         .durationMs
     } catch (error: unknown) {
       throw new CompilationCheckFailedError(
@@ -69,13 +70,13 @@ export class OrgMutationTestBed implements MutationTestBed {
     tests: ReadonlySet<TestMethodId>
   ): Promise<MutantVerdict> {
     try {
-      await this.repository.update({
-        Id: this.requireOriginal().Id,
+      await this.deployer.deploy({
+        ...this.requireOriginal(),
         Body: mutatedBody,
       })
     } catch (error: unknown) {
-      // DeploymentFailedError — a compile error from the Tooling API deploy —
-      // is matched by type rather than message text, because Salesforce
+      // DeploymentFailedError — a compile error, whichever route deployed the
+      // body — is matched by type rather than message text, because Salesforce
       // localises platform API error text to the org user's language: a
       // message match observed on an English-locale org would silently stop
       // matching on any other.
@@ -88,7 +89,7 @@ export class OrgMutationTestBed implements MutationTestBed {
   }
 
   public async restore(policy: RestorePolicy): Promise<void> {
-    await this.repository.update(this.requireOriginal(), policy)
+    await this.deployer.deploy(this.requireOriginal(), policy)
   }
 
   private requireOriginal(): ApexClass {

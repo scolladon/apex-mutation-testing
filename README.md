@@ -182,6 +182,23 @@ On a class covered by a single test class, this means the **entire** run — bas
 
 Synchronous execution requires the **View Setup** user permission, which the asynchronous path never needed. If your org user permanently lacks it, the plugin pays exactly one wasted synchronous round-trip for the whole campaign, then skips the synchronous attempt for every later single-class run — the baseline and each mutant — falling back straight to the asynchronous transport. A transient failure (a lock contention, a momentary 503) is retried on the synchronous transport on the next call instead, since it can recover on its own. Either way, the plugin reports the reason only once, the first time it happens, rather than on every fallback.
 
+### Deploy Routes
+
+Each mutant has to be saved on the org before its tests run. The plugin tries three ways of doing that, fastest first, and uses the first one the org serves:
+
+1. **Direct compilation.** One synchronous call to the Apex SOAP API's `compileClasses`, which compiles and saves the class and reports a compile error with the same line, column and message. Measured on a Developer Edition org, a deploy went from 2.5 s and nine API calls to 0.8 s and one; on a scratch org, whose container deploys are quicker, from 1.3 s to 0.9 s.
+2. **A metadata container deploy submitted in one request.** The container, the class and the deploy request are created together, then the deploy is polled until it completes.
+3. **A metadata container deploy submitted one record per request.** What every version of the plugin has done, and what every backend serves.
+
+A compile error is the answer about that mutant, whichever route it came from: no other route is tried. A route is only given up when the org cannot be reached that way at all (a backend without the Apex SOAP API or without the composite resource, a refused request). The plugin then says so once and skips that route for the rest of the run.
+
+Direct compilation is passed over in two cases, which go straight to a container deploy:
+
+- **The class under test belongs to another namespace than the org's own** (an unlocked package with a namespace, for instance). A direct compile names its class by the source alone, which the org resolves in its own namespace, so such a class is always deployed by its Id.
+- **The final rollback**, which names whether the tests should run.
+
+The compile check before the baseline takes the same route as the mutants, so the time estimate reflects it.
+
 ### Local Execution With aer
 
 Mutation testing is the worst case for a Salesforce org: one deployment and one test run **per mutant**, hundreds of times, against a remote system with governor limits and API quotas. [aer](https://aertest.com) is a local Apex runtime from October Swimmer, and `aer server` exposes a Salesforce-compatible API — so the plugin can run against it with **no flag and no change in how you invoke it**.

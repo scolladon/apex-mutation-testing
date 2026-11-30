@@ -24,6 +24,8 @@ describe('reportEngineNotice', () => {
     const resolveMessageTemplate = (key: string, args?: string[]): string => {
       const templates: Record<string, string> = {
         'info.syncTransportFallback': `Synchronous test execution is unavailable (${args?.[0]}). Falling back to the asynchronous transport.`,
+        'info.directCompileFallback': `Direct compilation is unavailable (${args?.[0]}). Deploying through a metadata container instead.`,
+        'info.compositeDeployFallback': `Submitting a container deploy in a single request is unavailable (${args?.[0]}). Submitting its records one request each instead.`,
         'info.typeResolutionDegraded': `Type resolution degraded for ${args?.[0]}: these types could not be resolved against the org, so type-aware mutators fall back to untyped behaviour and some mutants are not generated${args?.[1]}.`,
       }
       return templates[key] || key
@@ -199,6 +201,82 @@ describe('reportEngineNotice', () => {
     const [written] = sinkStub.mock.calls[0] as [string]
     expect(written).toContain(`${'x'.repeat(199)}😀…`)
     expect(written).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/)
+  })
+
+  it('Given a direct-compile fallback notice, When reported, Then the spinner is paused and the sink receives the sentence with its reason', () => {
+    // Act
+    reportEngineNotice(
+      {
+        kind: 'direct-compile-fallback',
+        error: new Error('ERROR_HTTP_404'),
+      },
+      spinnerStub,
+      messagesMock,
+      sinkStub
+    )
+
+    // Assert
+    expect(spinnerStub.pause).toHaveBeenCalledOnce()
+    expect(sinkStub).toHaveBeenCalledExactlyOnceWith(
+      'Direct compilation is unavailable (ERROR_HTTP_404). Deploying through a metadata container instead.\n'
+    )
+  })
+
+  it('Given a direct-compile fallback notice whose reason is an unbounded answer carrying control bytes, When reported, Then the reason is folded and bounded like any org-supplied text', () => {
+    // Arrange — a SOAP fault arrives as the raw answer, markup included.
+    const reason = `fault\u0007${'x'.repeat(400)}`
+
+    // Act
+    reportEngineNotice(
+      { kind: 'direct-compile-fallback', error: new Error(reason) },
+      spinnerStub,
+      messagesMock,
+      sinkStub
+    )
+
+    // Assert
+    const [written] = sinkStub.mock.calls[0] as [string]
+    expect(written).not.toContain('\u0007')
+    expect(written).toContain('…')
+    expect(written.length).toBeLessThan(320)
+  })
+
+  it('Given a composite-deploy fallback notice, When reported, Then the spinner is paused and the sink receives the sentence with its reason', () => {
+    // Act
+    reportEngineNotice(
+      {
+        kind: 'composite-deploy-fallback',
+        error: new Error('tooling resource not found'),
+      },
+      spinnerStub,
+      messagesMock,
+      sinkStub
+    )
+
+    // Assert
+    expect(spinnerStub.pause).toHaveBeenCalledOnce()
+    expect(sinkStub).toHaveBeenCalledExactlyOnceWith(
+      'Submitting a container deploy in a single request is unavailable (tooling resource not found). Submitting its records one request each instead.\n'
+    )
+  })
+
+  it('Given a composite-deploy fallback notice whose reason is an unbounded answer carrying control bytes, When reported, Then the reason is folded and bounded like any org-supplied text', () => {
+    // Arrange
+    const reason = `refused\u0007${'x'.repeat(400)}`
+
+    // Act
+    reportEngineNotice(
+      { kind: 'composite-deploy-fallback', error: new Error(reason) },
+      spinnerStub,
+      messagesMock,
+      sinkStub
+    )
+
+    // Assert
+    const [written] = sinkStub.mock.calls[0] as [string]
+    expect(written).not.toContain('\u0007')
+    expect(written).toContain('…')
+    expect(written.length).toBeLessThan(360)
   })
 
   it('Given a degraded-type notice carrying names and an org error, When reported, Then the spinner is paused and the sink receives both the names and the sanitized reason', () => {

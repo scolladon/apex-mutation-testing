@@ -273,7 +273,9 @@ sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │
 │     7. Compilability verification (target class only)
 │       Deploy main class back to org via
-│         ApexClassRepository.update(apexClass)
+│         ApexClassDeployer.deploy(apexClass) — the same route the
+│         mutants take (see Deployment Mechanism), so applyMs prices
+│         the loop that follows
 │         → wrapped in timeExecution() → applyMs
 │         → validates class compiles (catches broken deps)
 │         → on failure: throw CompilationCheckFailedError, which
@@ -404,10 +406,12 @@ sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │     │                                              │
 │     │ b-c. engine.testBed.evaluate(mutated, tests)  │
 │     │      (OrgMutationTestBed.evaluate)             │
-│     │    → deploy: try { MetadataContainer create +  │
-│     │           poll (exponential backoff, 5-min     │
-│     │           timeout → PollTimeoutError on exceed)│
-│     │      } finally { fire-and-forget               │
+│     │    → deploy: ApexClassDeployer.deploy —       │
+│     │      one direct compile call where the org    │
+│     │      allows it; otherwise try { container     │
+│     │      deploy + poll (exponential backoff,      │
+│     │      5-min timeout → PollTimeoutError)        │
+│     │      } finally { fire-and-forget              │
 │     │        deleteContainer(id) — non-blocking so N │
 │     │        mutants don't pay N extra round-trips }  │
 │     │    → a deploy failure is CAUGHT inside evaluate │
@@ -442,9 +446,11 @@ sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │
 ├─ 12. ROLLBACK
 │      engine.testBed.restore(policy)
-│      (OrgMutationTestBed.restore → ApexClassRepository.update(original,
-│       policy) — RUN_TESTS on the success path, SKIP_TESTS on the
-│       failure path; both live in src/port/mutationTestBed.ts)
+│      (OrgMutationTestBed.restore → ApexClassDeployer.deploy(original,
+│       policy) — naming a policy keeps it off the direct compile, on
+│       the first container route still in use;
+│       RUN_TESTS on the success path, SKIP_TESTS on the failure path;
+│       both live in src/port/mutationTestBed.ts)
 │      On failure: spinner shows "Rollback FAILED …"
 │      and the error is RE-THROWN so CI / scripts observe
 │      a non-zero exit when a class is left mutated.
@@ -820,18 +826,20 @@ They are internals of the org engine now (`src/adapter/org/`, ADR 084): nothing 
 directory imports them. `orgEngine.ts` (`createOrgEngine`) wires them into the port
 implementations `src/service/` and `src/commands/` actually depend on —
 `OrgApexSourceProvider` wraps `ApexClassRepository` + `ApexTestSuiteRepository` +
-`EntityDefinitionRepository`, and `OrgMutationTestBed` wraps `ApexClassRepository`,
-`ApexTestRunner`, and `ApexSettingsRepository` — and hands both, plus
+`EntityDefinitionRepository`, and `OrgMutationTestBed` wraps `ApexTestRunner`,
+`ApexSettingsRepository` and an `ApexClassDeployer` (a chain of deploy routes over an
+`ApexClassCompiler` and that same `ApexClassRepository`) — and hands both, plus
 `OrgSObjectSchemaProvider`, to the rest of the codebase as one `EngineBundle` (see
 [Execution Ports](#execution-ports)). `OrganizationRepository` is read directly by
 `orgEngine.ts` itself, once per run and before anything is built: the read is the production
 guard, and its answer carries the org namespace — not wrapped by either
-provider, since both `OrgApexSourceProvider` and `OrgSObjectSchemaProvider` need the same
-org-namespace value.
+provider, since `OrgApexSourceProvider`, `OrgSObjectSchemaProvider` and `DirectCompileRoute`
+all need the same org-namespace value.
 
 | Repository | API | Purpose |
 | --- | --- | --- |
-| `ApexClassRepository` | Tooling API | CRUD on ApexClass, MetadataContainer deployment |
+| `ApexClassRepository` | Tooling API | Reads on ApexClass, MetadataContainer deployment — submitted one request per record, or all three in one composite request |
+| `ApexClassCompiler` | Apex SOAP API | `compileClasses`: compiles and saves a class body in one synchronous call |
 | `ApexTestRunner` | @salesforce/apex-node | Test execution with/without coverage, synchronous or asynchronous by payload class count |
 | `ApexSettingsRepository` | Tooling API | Reads `IsAggregateCodeCoverageOnlyEnabled` to select the coverage strategy |
 | `ApexTestSuiteRepository` | Tooling API | Resolves ApexTestSuite names to member Apex test class names |
@@ -1176,7 +1184,41 @@ Replacing a condition with a constant it already equals (`if (true) → if (true
 
 ## Deployment Mechanism
 
-Each mutation is deployed using the Tooling API **MetadataContainer** pattern, wrapped in a `try { … } finally { deleteContainer(id) }` so orphaned containers don't accumulate on the target org:
+`ApexClassDeployer` (`src/adapter/org/apexClassDeployer.ts`) carries every deploy of a run — the compile check, each mutant and the final restore — through a chain of routes (`src/adapter/org/deployRoutes.ts`), fastest first, and stops at the first one that deploys the class:
+
+```text
+deploy(class, restore policy?)
+│
+├─ 1. DirectCompileRoute       one compileClasses call (Apex SOAP API)
+│        carries: a class of the org's own namespace, and no restore policy
+├─ 2. CompositeContainerRoute  container + member + deploy request in one
+│        carries: everything   request, then poll
+└─ 3. ContainerRoute           one request per record, then poll
+         the last resort: every org offers it
+```
+
+The routes are strategies behind one interface (`carries`, `attempt`); the order they are given in, in `createOrgEngine`, is the whole policy. The chain itself has four rules:
+
+- **A route answers one of three ways.** `deployed` stops the chain. A thrown error stops it too: a refusal to compile (`DeploymentFailedError`) is the answer about that body, and any other route would give the same one at twice the cost — and so is any failure of a deploy the org has already taken, a poll timeout included. Only `unavailable`, which says the org cannot be reached this way at all, hands the deploy to the next route.
+- **Not carrying is not failing.** `carries(request)` is a property of the class or of the request. A route that does not carry one deploy is passed over without a word and asked again for the next.
+- **A route given up stays given up.** An org that cannot serve a route will not start to mid-run, so the chain remembers it for the session: one wasted call per run, not one per mutant. It is said once, through the route's own notice (`direct-compile-fallback`, `composite-deploy-fallback`). The next route is engaged before the reason is reported, so a report that throws cannot stop the class from being deployed.
+- **The last resort is not one of the preferred routes.** `ContainerRoute` has no `unavailable` to answer: nothing comes after it, so it deploys or it throws, and the chain has no "no route left" case to handle.
+
+**Direct compile.** `ApexClassCompiler` posts the body to the Apex SOAP API's `compileClasses`: one synchronous call that compiles and saves the class, with nothing to submit and nothing to poll. Measured on a Developer Edition org against the container cycle below, with a changed body each time (n = 8 each): 765 ms and one API call against 2525 ms and nine at the median, and a 57-mutant campaign whose deploys took 199 s of its 231 s went from 186 s to 84 s. How much it saves depends on how fast the org's own container queue is: on a scratch org the container cycle took about 1.3 s and the direct compile 0.9 s, so the same campaign went from 91 s to 77 s — and from 494 API calls to 123. A refused body comes back as an ordinary answer (`success: false` with every problem's line, column and message) and is raised as the same `DeploymentFailedError`, worded exactly as the container words it — `[classes/<Name>.cls:<line>:<column>] <problem>` — so a verdict reads the same whichever route produced it. The org saves the same bytes on both routes (it trims leading and trailing whitespace on both); a carriage return is sent as a character reference, because an XML parser would otherwise turn a CRLF into a bare LF.
+
+The route does not carry two kinds of deploy:
+
+- **A class that belongs to another namespace than the org's own.** A direct compile names its class by the source alone and the org resolves that name in its own namespace, so a class another namespace owns would be compiled as a new class rather than replace the one under mutation. `isOwnNamespace(class, org)` is the whole predicate; such a class only ever goes by its Id.
+- **The restore.** It names a test policy (`RUN_TESTS` when the run succeeded, `SKIP_TESTS` when it is abandoned), which a direct compile has no place for. So `OrgMutationTestBed.restore` goes through the same chain and lands on the first container route still in use.
+
+And it is unavailable when the call fails without a verdict: a backend without the Apex SOAP API (the local aer server answers `501 Operation not implemented`), a refused request, an answer that is not a compile result. A SOAP fault is reported by its own sentence rather than by its envelope.
+
+**Container deploy.** The Tooling API **MetadataContainer** pattern: a container, the class as its member, a deploy request, then polling, wrapped in a `try { … } finally { deleteContainer(id) }` so orphaned containers don't accumulate on the target org. The two container routes differ only in how those three records are submitted:
+
+- **`CompositeContainerRoute` submits them in one composite request**, all or none (`ApexClassRepository.submitInOneRequest`, then `completeDeploy`). It saved about 270 ms per deploy on a Developer Edition org (416 ms against 687 ms) and nothing measurable on a scratch org (364 ms against 377 ms). Only the submission can make the route unavailable: a submission that did not go through created nothing, so it says nothing about the class and leaves nothing to clean. Only the refused step says why (every other one answers `PROCESSING_HALTED`), so its code and message are the reason reported.
+- **`ContainerRoute` submits them one request each** (`ApexClassRepository.update`), as every version of the plugin has. It is the last resort because it is the one every backend serves: the local aer server answers 404 to the composite resource and 501 to the direct compile, so there a run pays those two calls once, says so, and deploys this way from then on.
+
+One container per deploy, rather than one per run, was measured and left out: a failed deploy leaves its member in the container, and the org then refuses a second member for the same class there (`DUPLICATE_VALUE`), so reuse would need failure bookkeeping and an end-of-run release that a dry run never reaches — for one background delete per mutant.
 
 ```text
 ┌─────────────────────┐

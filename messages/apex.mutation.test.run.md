@@ -82,6 +82,14 @@ Per-test coverage unavailable on this org due to "Store Only Aggregated Code Cov
 
 Synchronous test execution is unavailable (%s). Falling back to the asynchronous transport.
 
+# info.directCompileFallback
+
+Direct compilation is unavailable (%s). Deploying through a metadata container instead.
+
+# info.compositeDeployFallback
+
+Submitting a container deploy in a single request is unavailable (%s). Submitting its records one request each instead.
+
 # info.typeResolutionDegraded
 
 Type resolution degraded for %s: these types could not be resolved against the org, so type-aware mutators fall back to untyped behaviour and some mutants are not generated%s.

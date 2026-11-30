@@ -48,6 +48,82 @@ const BODY_CANDIDATE_PROJECTION = [
   'ManageableState',
 ]
 
+// A deploy submitted in one composite request: its three records cost one
+// round-trip instead of three and are created all or none.
+const CONTAINER_REFERENCE = 'container'
+const MEMBER_REFERENCE = 'member'
+const REQUEST_REFERENCE = 'request'
+const CONTAINER_ID_REFERENCE = `@{${CONTAINER_REFERENCE}.id}`
+// What the org answers for every step other than the one it refused.
+const PROCESSING_HALTED = 'PROCESSING_HALTED'
+
+interface CompositeError {
+  errorCode: string
+  message: string
+}
+
+interface CompositeSubresponse {
+  referenceId: string
+  // The created record on success, the list of errors on refusal.
+  body: { id?: string } | CompositeError[]
+}
+
+interface CompositeResult {
+  compositeResponse: CompositeSubresponse[]
+}
+
+// The org refused one step of a deploy submission. Carries that step's own
+// code and message, as the single-record create rejects with.
+class DeploySubmissionRefusedError extends Error {
+  constructor(
+    public readonly errorCode: string,
+    message: string
+  ) {
+    super(message)
+    this.name = 'DeploySubmissionRefusedError'
+  }
+}
+
+const createRecord = (
+  toolingPath: string,
+  sObjectType: string,
+  referenceId: string,
+  body: Record<string, unknown>
+) => ({
+  method: 'POST',
+  url: `${toolingPath}/sobjects/${sObjectType}`,
+  referenceId,
+  body,
+})
+
+// The three records of one deploy, the member and the request pointing at the
+// container created just before them in the same request.
+const deploySubmission = (
+  toolingPath: string,
+  apexClass: ApexClass,
+  testPolicy: RestorePolicy
+) => [
+  createRecord(toolingPath, 'MetadataContainer', CONTAINER_REFERENCE, {
+    Name: `MutationTest_${Date.now()}`,
+  }),
+  createRecord(toolingPath, 'ApexClassMember', MEMBER_REFERENCE, {
+    MetadataContainerId: CONTAINER_ID_REFERENCE,
+    ContentEntityId: apexClass.Id,
+    Body: apexClass.Body,
+  }),
+  createRecord(toolingPath, 'ContainerAsyncRequest', REQUEST_REFERENCE, {
+    IsCheckOnly: false,
+    MetadataContainerId: CONTAINER_ID_REFERENCE,
+    IsRunTests: testPolicy === RUN_TESTS,
+  }),
+]
+
+// A deploy the org has accepted and not yet completed.
+export interface DeploySubmission {
+  containerId: string
+  requestId: string
+}
+
 export interface ApexClassBodyCandidate extends ApexClassCandidate {
   Id: string
   Body: string
@@ -229,6 +305,85 @@ export class ApexClassRepository {
       // If the delete fails, Salesforce reaps the MetadataContainer after 24h.
       this.deleteContainer(containerId)
     }
+  }
+
+  // Container, member and deploy request in one composite round-trip, all or
+  // none: a refused step rolls the others back, so nothing is left to clean.
+  // It only submits — completeDeploy waits for the outcome — so a caller can
+  // tell a submission that did not go through, which says nothing about the
+  // class, from a deploy the org has taken and then failed.
+  public async submitInOneRequest(
+    apexClass: ApexClass,
+    testPolicy: RestorePolicy = RUN_TESTS
+  ): Promise<DeploySubmission> {
+    const toolingPath = `/services/data/v${this.connection.getApiVersion()}/tooling`
+    const { compositeResponse } =
+      await this.connection.tooling.request<CompositeResult>({
+        method: 'POST',
+        url: `${toolingPath}/composite`,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          allOrNone: true,
+          compositeRequest: deploySubmission(
+            toolingPath,
+            apexClass,
+            testPolicy
+          ),
+        }),
+      })
+    this.assertSubmissionAccepted(compositeResponse)
+    return this.submissionOf(compositeResponse)
+  }
+
+  // Waits for a submitted deploy and releases its container whatever the
+  // outcome, as the three-request deploy does.
+  public async completeDeploy({ containerId, requestId }: DeploySubmission) {
+    try {
+      return await this.awaitSuccessfulDeploy(requestId)
+    } finally {
+      this.deleteContainer(containerId)
+    }
+  }
+
+  // Only the refused step says why: every other one reports
+  // PROCESSING_HALTED, which is the rollback, not the cause.
+  private assertSubmissionAccepted(responses: CompositeSubresponse[]): void {
+    const cause = responses
+      .flatMap(({ body }) => (Array.isArray(body) ? body : []))
+      .find(error => error.errorCode !== PROCESSING_HALTED)
+    if (cause) {
+      throw new DeploySubmissionRefusedError(cause.errorCode, cause.message)
+    }
+  }
+
+  private submissionOf(responses: CompositeSubresponse[]): DeploySubmission {
+    return {
+      containerId: this.createdId(
+        responses,
+        CONTAINER_REFERENCE,
+        'MetadataContainer'
+      ),
+      requestId: this.createdId(
+        responses,
+        REQUEST_REFERENCE,
+        'ContainerAsyncRequest'
+      ),
+    }
+  }
+
+  private createdId(
+    responses: CompositeSubresponse[],
+    referenceId: string,
+    sObjectType: string
+  ): string {
+    const body = responses.find(
+      response => response.referenceId === referenceId
+    )?.body
+    const id = Array.isArray(body) ? undefined : body?.id
+    if (!id) {
+      throw new Error(`${sObjectType} did not return an ID`)
+    }
+    return id
   }
 
   private async createContainer(): Promise<string> {
