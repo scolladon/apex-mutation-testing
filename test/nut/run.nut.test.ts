@@ -178,6 +178,7 @@ describe('apex mutation test run NUT', () => {
     )
     vi.mocked(ApexMutationHTMLReporter).mockImplementation(
       class {
+        assertReportDirAllowed = vi.fn().mockResolvedValue(undefined as never)
         generateReport = vi.fn().mockResolvedValue(undefined as never)
       }
     )
@@ -569,6 +570,51 @@ describe('apex mutation test run NUT', () => {
       expect(withSuiteCmd.warn).not.toHaveBeenCalled()
       expect(dryRunClassOnlyCmd.warn).not.toHaveBeenCalled()
       expect(dryRunWithSuiteCmd.warn).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('Given the report directory', () => {
+    it('When running, Then it is checked with the flag value before the org is reached, by the reporter that later writes the report', async () => {
+      // Act
+      await runCommand(['-c', 'MyClass', '-t', 'MyClassTest'])
+
+      // Assert
+      expect(ApexMutationHTMLReporter).toHaveBeenCalledExactlyOnceWith(
+        mockMessages
+      )
+      const reporter = vi.mocked(ApexMutationHTMLReporter).mock.results[0]
+        .value as {
+        assertReportDirAllowed: Mock
+        generateReport: Mock
+      }
+      expect(reporter.assertReportDirAllowed).toHaveBeenCalledExactlyOnceWith(
+        'mutations'
+      )
+      expect(
+        reporter.assertReportDirAllowed.mock.invocationCallOrder[0]
+      ).toBeLessThan(vi.mocked(createOrgEngine).mock.invocationCallOrder[0])
+      expect(reporter.generateReport).toHaveBeenCalledOnce()
+    })
+
+    it('When the reporter refuses it, Then the run rejects with that refusal before the org is reached: no engine, no validation, no campaign', async () => {
+      // Arrange — a campaign runs for minutes; a directory the report would
+      // be refused must not cost one
+      const refusal = new Error("Report directory '..' resolves outside")
+      vi.mocked(ApexMutationHTMLReporter).mockImplementation(
+        class {
+          assertReportDirAllowed = vi.fn().mockRejectedValue(refusal as never)
+          generateReport = vi.fn()
+        }
+      )
+      const sut = buildCommand(['-c', 'MyClass', '-t', 'MyClassTest'], {
+        'report-dir': '..',
+      })
+
+      // Act & Assert
+      await expect(sut.run()).rejects.toBe(refusal)
+      expect(createOrgEngine).not.toHaveBeenCalled()
+      expect(ApexClassValidator).not.toHaveBeenCalled()
+      expect(MutationTestingService).not.toHaveBeenCalled()
     })
   })
 

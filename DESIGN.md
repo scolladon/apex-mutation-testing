@@ -146,7 +146,12 @@ has to answer — how a value becomes query text — and is described under
 ```text
 sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │
-├─ 0. ENGINE
+├─ 0. REPORT DIRECTORY, THEN ENGINE
+│     ApexMutationHTMLReporter.assertReportDirAllowed(--report-dir)
+│       → a directory outside the working directory, or a symlink
+│         leading out of it, is refused before the org is reached:
+│         the same check that guards the write, which used to run
+│         only once the whole campaign was over
 │     createOrgEngine(ctx)
 │       reads Organization once: not IsSandbox = true and not
 │       OrganizationType = 'Developer Edition'

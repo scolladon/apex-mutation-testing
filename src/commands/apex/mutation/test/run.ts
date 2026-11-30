@@ -165,6 +165,10 @@ export default class ApexMutationTest extends SfCommand<ApexMutationTestResult> 
 
   public async run(): Promise<ApexMutationTestResult> {
     const { flags } = await this.parse(ApexMutationTest)
+    // Checked before the org is: it would otherwise only fail once the whole
+    // campaign has run.
+    const reporter = new ApexMutationHTMLReporter(messages)
+    await reporter.assertReportDirAllowed(flags['report-dir'])
     const connection = flags['target-org'].getConnection(flags['api-version'])
 
     const engine = await createOrgEngine({
@@ -172,12 +176,13 @@ export default class ApexMutationTest extends SfCommand<ApexMutationTestResult> 
       notify: notice => reportEngineNotice(notice, this.spinner, messages),
     }).catch(renderEngineError)
 
-    return this.mutate(engine, flags)
+    return this.mutate(engine, flags, reporter)
   }
 
   private async mutate(
     engine: EngineBundle,
-    flags: Awaited<ReturnType<ApexMutationTest['parse']>>['flags']
+    flags: Awaited<ReturnType<ApexMutationTest['parse']>>['flags'],
+    reporter: ApexMutationHTMLReporter
   ): Promise<ApexMutationTestResult> {
     const parameters: ApexMutationParameter = {
       apexClassName: flags['apex-class'],
@@ -220,7 +225,11 @@ export default class ApexMutationTest extends SfCommand<ApexMutationTestResult> 
     )
     const mutationResult = await mutationTestingService.process()
 
-    await this.publishReport(mutationResult, resolvedParameters.reportDir)
+    await this.publishReport(
+      reporter,
+      mutationResult,
+      resolvedParameters.reportDir
+    )
 
     const score = resolvedParameters.dryRun
       ? null
@@ -286,11 +295,11 @@ export default class ApexMutationTest extends SfCommand<ApexMutationTestResult> 
   }
 
   private async publishReport(
+    reporter: ApexMutationHTMLReporter,
     mutationResult: MutationProcessResult,
     reportDir: string
   ): Promise<void> {
-    const htmlReporter = new ApexMutationHTMLReporter(messages)
-    await htmlReporter.generateReport(mutationResult, reportDir)
+    await reporter.generateReport(mutationResult, reportDir)
     this.log(messages.getMessage('info.reportGenerated', [reportDir]))
   }
 
