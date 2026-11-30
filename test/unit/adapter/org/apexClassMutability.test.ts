@@ -90,9 +90,10 @@ describe('apexClassMutability', () => {
     it('Given one row without ManageableState, When selectMutableClass, Then returns mutable', () => {
       // Arrange
       const candidate: ApexClassCandidate = { NamespacePrefix: null }
+      const sut: ApexClassCandidate[] = [candidate]
 
       // Act
-      const result = selectMutableClass([candidate], null, isMutableIn(null))
+      const result = selectMutableClass(sut, null, isMutableIn(null))
 
       // Assert
       expect(result).toEqual({ kind: 'mutable', candidate })
@@ -101,17 +102,15 @@ describe('apexClassMutability', () => {
     it('Given a foreign row without ManageableState and a matching lookup owner, When selectMutableClass, Then the lookup owner does not make it mutable', () => {
       // Arrange
       const candidate: ApexClassCandidate = { NamespacePrefix: 'probens' }
+      const sut: ApexClassCandidate[] = [candidate]
 
       // Act
-      const result = selectMutableClass(
-        [candidate],
-        'probens',
-        isMutableIn(null)
-      )
+      const result = selectMutableClass(sut, 'probens', isMutableIn(null))
 
       // Assert
       expect(result).toEqual({ kind: 'not-mutable', candidates: [candidate] })
     })
+
     it('Given no candidates, When selectMutableClass, Then returns not-found', () => {
       // Arrange
       const sut: ApexClassCandidate[] = []

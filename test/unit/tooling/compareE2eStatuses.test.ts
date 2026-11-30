@@ -62,7 +62,9 @@ describe('compare-e2e-statuses', () => {
 
     // Assert
     expect(result.status).toBe(1)
-    expect(result.stderr).toContain('RuntimeError')
+    expect(result.stderr).toContain(
+      'mutant 0: expected ["Mutation-2-11-10-E2E_TEST","MemberVariableMutator","label","Survived"] but got ["Mutation-2-11-10-E2E_TEST","MemberVariableMutator","label","RuntimeError"]'
+    )
     expect(result.stderr).toContain('1 of 57 mutants differ from')
   })
 

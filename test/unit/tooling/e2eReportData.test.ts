@@ -10,12 +10,14 @@ const island = (json: string) =>
   `<html><script id="mutation-report-data" type="application/json">${json}</script></html>`
 
 describe('parseReportData', () => {
+  const sut = parseReportData
+
   it('Given html with the data island, When parsing, Then returns the report', () => {
     // Arrange
     const html = island('{"files":{}}')
 
     // Act
-    const result = parseReportData(html, 'a.html')
+    const result = sut(html, 'a.html')
 
     // Assert
     expect(result).toEqual({ files: {} })
@@ -26,7 +28,7 @@ describe('parseReportData', () => {
     const html = '<html></html>'
 
     // Act
-    const act = () => parseReportData(html, 'missing.html')
+    const act = () => sut(html, 'missing.html')
 
     // Assert
     expect(act).toThrow('No mutation-report-data script block in missing.html')
@@ -55,6 +57,8 @@ const reportOf = (mutants: unknown[]) => ({
 })
 
 describe('statusTuples', () => {
+  const sut = statusTuples
+
   it('Given mutants in generation order with timestamped ids, When masking, Then sorts them and masks the timestamp', () => {
     // Arrange
     const report = reportOf([
@@ -65,7 +69,7 @@ describe('statusTuples', () => {
     ])
 
     // Act
-    const result = statusTuples(report)
+    const result = sut(report)
 
     // Assert
     expect(result).toEqual([
@@ -84,7 +88,7 @@ describe('statusTuples', () => {
     ]
 
     // Act
-    statusTuples(reportOf(mutants))
+    sut(reportOf(mutants))
 
     // Assert
     expect(mutants.map(m => m.id)).toEqual([
@@ -98,14 +102,31 @@ describe('statusTuples', () => {
     const report = readReportData('test/e2e/index.html')
 
     // Act
-    const result = statusTuples(report)
+    const result = sut(report)
 
     // Assert
     expect(result).toHaveLength(57)
   })
+
+  it('Given files listed in reverse key order, When masking, Then tuples follow the file key order', () => {
+    // Arrange
+    const report = {
+      files: {
+        'Zeta.cls': { mutants: [mutant('z-1700000000000', 1, 1, 'A', 'x')] },
+        'Alpha.cls': { mutants: [mutant('a-1700000000000', 9, 9, 'A', 'x')] },
+      },
+    }
+
+    // Act
+    const result = sut(report)
+
+    // Assert
+    expect(result.map(([id]) => id)).toEqual(['a-E2E_TEST', 'z-E2E_TEST'])
+  })
 })
 
 describe('diffStatusTuples', () => {
+  const sut = diffStatusTuples
   const base = [
     ['a', 'M', 'r', 'Killed'],
     ['b', 'M', 'r', 'Killed'],
@@ -113,7 +134,7 @@ describe('diffStatusTuples', () => {
 
   it('Given equal sequences, When diffing, Then reports nothing', () => {
     // Act
-    const result = diffStatusTuples(base, structuredClone(base))
+    const result = sut(base, structuredClone(base))
 
     // Assert
     expect(result).toEqual([])
@@ -124,7 +145,7 @@ describe('diffStatusTuples', () => {
     const actual = [base[0], ['b', 'M', 'r', 'RuntimeError']]
 
     // Act
-    const result = diffStatusTuples(base, actual)
+    const result = sut(base, actual)
 
     // Assert
     expect(result).toEqual([{ index: 1, expected: base[1], actual: actual[1] }])
@@ -132,10 +153,18 @@ describe('diffStatusTuples', () => {
 
   it('Given a shorter actual, When diffing, Then reports the trailing index with an undefined actual', () => {
     // Act
-    const result = diffStatusTuples(base, [base[0]])
+    const result = sut(base, [base[0]])
 
     // Assert
     expect(result).toEqual([{ index: 1, expected: base[1], actual: undefined }])
+  })
+
+  it('Given a longer actual, When diffing, Then reports the trailing index with an undefined expected', () => {
+    // Act
+    const result = sut([base[0]], base)
+
+    // Assert
+    expect(result).toEqual([{ index: 1, expected: undefined, actual: base[1] }])
   })
 
   it('Given reports differing only in statusReason, When comparing canonical forms, Then reports nothing', () => {
@@ -148,7 +177,7 @@ describe('diffStatusTuples', () => {
     ])
 
     // Act
-    const result = diffStatusTuples(statusTuples(a), statusTuples(b))
+    const result = sut(statusTuples(a), statusTuples(b))
 
     // Assert
     expect(result).toEqual([])

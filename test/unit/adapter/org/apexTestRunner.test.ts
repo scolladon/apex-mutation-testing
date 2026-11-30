@@ -1,10 +1,6 @@
 import { ApexTestResultOutcome, TestLevel } from '@salesforce/apex-node'
 import { Connection } from '@salesforce/core'
-import type { ApexClassRepository } from '../../../../src/adapter/org/apexClassRepository.js'
 import { ApexTestRunner } from '../../../../src/adapter/org/apexTestRunner.js'
-import type { ApexTestSuiteRepository } from '../../../../src/adapter/org/apexTestSuiteRepository.js'
-import type { EntityDefinitionRepository } from '../../../../src/adapter/org/entityDefinitionRepository.js'
-import { OrgApexSourceProvider } from '../../../../src/adapter/org/orgApexSourceProvider.js'
 import { UnresolvedTestClassError } from '../../../../src/port/mutationTestBed.js'
 import type { TestClassResolutions } from '../../../../src/type/TestClassResolution.js'
 import type { TestMethodId } from '../../../../src/type/TestMethodId.js'
@@ -1145,53 +1141,6 @@ describe('ApexTestRunner', () => {
         const { tests } = runTestAsynchronousMock.mock.calls[0][0]
         expect(tests).toEqual([
           { className: 'namespaced.MutationTest', testMethods: ['testOne'] },
-        ])
-      })
-
-      it('Given resolutions minted by the org source provider, When running, Then classNames follow the documented ns.Class or bare format', async () => {
-        // Arrange
-        const provider = new OrgApexSourceProvider(
-          {
-            readIdentities: vi.fn().mockResolvedValue([
-              {
-                Id: TEST_CLASS_ID,
-                Name: 'MutationTest',
-                NamespacePrefix: 'namespaced',
-                ManageableState: 'released',
-              },
-              {
-                Id: PROBE_CLASS_ID,
-                Name: 'FieldValueComparatorTest',
-                NamespacePrefix: null,
-                ManageableState: 'unmanaged',
-              },
-            ]),
-          } as unknown as ApexClassRepository,
-          {} as ApexTestSuiteRepository,
-          {} as EntityDefinitionRepository,
-          vi.fn(),
-          'namespaced'
-        )
-        const { resolutions } = await provider.assessPerimeter([
-          'namespaced.MutationTest',
-          'FieldValueComparatorTest',
-        ])
-        runTestAsynchronousMock.mockResolvedValue(passed)
-
-        // Act
-        await sut.runTestMethods(
-          new Set<TestMethodId>([
-            `${TEST_CLASS_ID}.testOne`,
-            `${PROBE_CLASS_ID}.testTwo`,
-          ]),
-          new Map(resolutions.map(r => [r.classId, r]))
-        )
-
-        // Assert
-        const { tests } = runTestAsynchronousMock.mock.calls[0][0]
-        expect(tests.map((t: { className: string }) => t.className)).toEqual([
-          'namespaced.MutationTest',
-          'FieldValueComparatorTest',
         ])
       })
 

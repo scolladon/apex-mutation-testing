@@ -27,6 +27,24 @@ describe('OrgApexSourceProvider', () => {
   let readByDeveloperNamesMock: ReturnType<typeof vi.fn>
   let notifyMock: EngineNotify
 
+  const providerFor = (orgNamespace: string | null) =>
+    new OrgApexSourceProvider(
+      {
+        readBodyCandidates: readBodyCandidatesMock,
+        readIdentities: readIdentitiesMock,
+        getApexClassDependencies: getApexClassDependenciesMock,
+      } as unknown as ApexClassRepository,
+      {
+        readMembers: readMembersMock,
+        readExistingSuiteNames: readExistingSuiteNamesMock,
+      } as unknown as ApexTestSuiteRepository,
+      {
+        readByDeveloperNames: readByDeveloperNamesMock,
+      } as unknown as EntityDefinitionRepository,
+      notifyMock,
+      orgNamespace
+    )
+
   beforeEach(() => {
     // Arrange
     readBodyCandidatesMock = vi.fn()
@@ -37,26 +55,7 @@ describe('OrgApexSourceProvider', () => {
     readByDeveloperNamesMock = vi.fn().mockResolvedValue([])
     notifyMock = vi.fn()
 
-    const repository = {
-      readBodyCandidates: readBodyCandidatesMock,
-      readIdentities: readIdentitiesMock,
-      getApexClassDependencies: getApexClassDependenciesMock,
-    } as unknown as ApexClassRepository
-    const suiteRepository = {
-      readMembers: readMembersMock,
-      readExistingSuiteNames: readExistingSuiteNamesMock,
-    } as unknown as ApexTestSuiteRepository
-    const entityDefinitionRepository = {
-      readByDeveloperNames: readByDeveloperNamesMock,
-    } as unknown as EntityDefinitionRepository
-
-    sut = new OrgApexSourceProvider(
-      repository,
-      suiteRepository,
-      entityDefinitionRepository,
-      notifyMock,
-      ORG_NAMESPACE
-    )
+    sut = providerFor(ORG_NAMESPACE)
   })
 
   describe('assessTargetClass', () => {
@@ -1280,25 +1279,7 @@ describe('OrgApexSourceProvider', () => {
       // itself: skipping spellingsOf's early return would fall through into
       // the own-namespace branch and duplicate the bare name instead of
       // returning it once.
-      const repository = {
-        readBodyCandidates: readBodyCandidatesMock,
-        readIdentities: readIdentitiesMock,
-        getApexClassDependencies: getApexClassDependenciesMock,
-      } as unknown as ApexClassRepository
-      const suiteRepository = {
-        readMembers: readMembersMock,
-        readExistingSuiteNames: readExistingSuiteNamesMock,
-      } as unknown as ApexTestSuiteRepository
-      const entityDefinitionRepository = {
-        readByDeveloperNames: readByDeveloperNamesMock,
-      } as unknown as EntityDefinitionRepository
-      const nonNamespacedOrgSut = new OrgApexSourceProvider(
-        repository,
-        suiteRepository,
-        entityDefinitionRepository,
-        notifyMock,
-        null
-      )
+      const nonNamespacedOrgSut = providerFor(null)
       readIdentitiesMock.mockResolvedValueOnce([
         {
           Id: 'ID1',
@@ -1683,22 +1664,7 @@ describe('OrgApexSourceProvider', () => {
 
       it('should resolve a no-namespace row without ManageableState as accessible on a no-namespace org', async () => {
         // Arrange
-        const nullOrgSut = new OrgApexSourceProvider(
-          {
-            readBodyCandidates: readBodyCandidatesMock,
-            readIdentities: readIdentitiesMock,
-            getApexClassDependencies: getApexClassDependenciesMock,
-          } as unknown as ApexClassRepository,
-          {
-            readMembers: readMembersMock,
-            readExistingSuiteNames: readExistingSuiteNamesMock,
-          } as unknown as ApexTestSuiteRepository,
-          {
-            readByDeveloperNames: readByDeveloperNamesMock,
-          } as unknown as EntityDefinitionRepository,
-          notifyMock,
-          null
-        )
+        const nullOrgSut = providerFor(null)
         readIdentitiesMock.mockResolvedValueOnce([
           {
             Id: '01p000000000012',
