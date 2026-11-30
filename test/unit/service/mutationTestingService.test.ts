@@ -24,7 +24,7 @@ import {
 import { TypeDiscoverer } from '../../../src/service/typeDiscoverer.js'
 import { AliasTypeMatcher } from '../../../src/service/typeMatcher.js'
 import { ApexMutation } from '../../../src/type/ApexMutation.js'
-import { ApexMutationParameter } from '../../../src/type/ApexMutationParameter.js'
+import { MutationRunParameter } from '../../../src/type/ApexMutationParameter.js'
 import { ApexMutationTestResult } from '../../../src/type/ApexMutationTestResult.js'
 import { ApexTestRunResult } from '../../../src/type/ApexTestRunResult.js'
 import { TestClassOrigins } from '../../../src/type/TestClassOrigin.js'
@@ -238,7 +238,7 @@ describe('MutationTestingService', () => {
         apexClassName: 'TestClass',
         apexTestClassNames: ['TestClassTest'],
         testClassResolutions: resolutionsFor(['TestClassTest']),
-      } as ApexMutationParameter,
+      } as MutationRunParameter,
       messagesMock,
       outputSinkStub
     )
@@ -280,7 +280,7 @@ describe('MutationTestingService', () => {
             apexClassName: 'TestClass',
             apexTestClassNames: ['FooTest', 'BarTest'],
             testClassResolutions: resolutionsFor(['FooTest', 'BarTest']),
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
         engine.testBed = fakeTestBed(
@@ -341,7 +341,7 @@ describe('MutationTestingService', () => {
             apexClassName: 'TestClass',
             apexTestClassNames: ['GoodTest', 'TestClassTest'],
             testClassResolutions: resolutionsFor(['GoodTest', 'TestClassTest']),
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -644,7 +644,7 @@ describe('MutationTestingService', () => {
             apexTestClassNames: ['TestClassTest'],
             dryRun: true,
             testClassResolutions: resolutionsFor(['TestClassTest']),
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -736,7 +736,8 @@ describe('MutationTestingService', () => {
           {
             apexClassName: 'TestClass',
             apexTestClassNames: ['A', 'B'],
-          } as ApexMutationParameter,
+            testClassResolutions: resolutionsFor(['A', 'B']),
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -850,7 +851,8 @@ describe('MutationTestingService', () => {
           {
             apexClassName: 'TestClass',
             apexTestClassNames: ['A', 'B', 'C'],
-          } as ApexMutationParameter,
+            testClassResolutions: resolutionsFor(['A', 'B', 'C']),
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -906,7 +908,8 @@ describe('MutationTestingService', () => {
             {
               apexClassName: 'TestClass',
               apexTestClassNames,
-            } as ApexMutationParameter,
+              testClassResolutions: resolutionsFor(apexTestClassNames),
+            } as MutationRunParameter,
             messagesMock
           )
         }
@@ -947,7 +950,7 @@ describe('MutationTestingService', () => {
             apexTestClassNames,
             testClassOrigins,
             testClassResolutions,
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -1301,7 +1304,7 @@ describe('MutationTestingService', () => {
             apexTestClassNames: ['FooTest', 'BarTest'],
             dryRun: true,
             testClassResolutions: resolutionsFor(['FooTest', 'BarTest']),
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -1342,7 +1345,7 @@ describe('MutationTestingService', () => {
             apexTestClassNames: ['FooTest', 'BarTest'],
             excludeTestMethods: ['BarTest.setup'],
             testClassResolutions: resolutionsFor(['FooTest', 'BarTest']),
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -1453,7 +1456,7 @@ describe('MutationTestingService', () => {
             apexTestClassNames,
             testClassOrigins,
             testClassResolutions,
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -1769,7 +1772,7 @@ describe('MutationTestingService', () => {
             apexTestClassNames: ['GoodTest', 'BrokenTest'],
             dryRun: true,
             testClassResolutions: resolutionsFor(['GoodTest', 'BrokenTest']),
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -1913,7 +1916,7 @@ describe('MutationTestingService', () => {
       // lets a fixture hold coveredCount, inRangeCount and eligibleCount at
       // three different values and pin which one each message reads.
       const serviceWithNoMutations = (
-        parameters: Partial<ApexMutationParameter> = {},
+        parameters: Partial<MutationRunParameter> = {},
         coveredLines: number[] = [1]
       ): MutationTestingService => {
         vi.mocked(MutantGenerator).mockImplementation(
@@ -1945,7 +1948,7 @@ describe('MutationTestingService', () => {
             apexTestClassNames: ['TestClassTest'],
             testClassResolutions: resolutionsFor(['TestClassTest']),
             ...parameters,
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock,
           outputSinkStub
         )
@@ -2308,8 +2311,9 @@ describe('MutationTestingService', () => {
           {
             apexClassName: 'TestClass',
             apexTestClassNames: ['TestClassTest'],
+            testClassResolutions: resolutionsFor(['TestClassTest']),
             includeTestMethods: ['testMethodA'],
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -2365,8 +2369,9 @@ describe('MutationTestingService', () => {
           {
             apexClassName: 'TestClass',
             apexTestClassNames: ['TestClassTest'],
+            testClassResolutions: resolutionsFor(['TestClassTest']),
             excludeTestMethods: ['testMethodA'],
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -2416,8 +2421,9 @@ describe('MutationTestingService', () => {
           {
             apexClassName: 'TestClass',
             apexTestClassNames: ['TestClassTest'],
+            testClassResolutions: resolutionsFor(['TestClassTest']),
             excludeTestMethods: ['testMethodA'],
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -2477,8 +2483,9 @@ describe('MutationTestingService', () => {
           {
             apexClassName: 'TestClass',
             apexTestClassNames: ['FooTest', 'BarTest'],
+            testClassResolutions: resolutionsFor(['FooTest', 'BarTest']),
             includeTestMethods: ['setup'],
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -2528,7 +2535,7 @@ describe('MutationTestingService', () => {
             apexTestClassNames: ['FooTest', 'BarTest'],
             includeTestMethods: ['FooTest.setup'],
             testClassResolutions: resolutionsFor(['FooTest', 'BarTest']),
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -2584,7 +2591,7 @@ describe('MutationTestingService', () => {
             apexTestClassNames: ['mockery.ArgumentTest'],
             includeTestMethods,
             testClassResolutions: resolutions,
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
       }
@@ -2654,7 +2661,7 @@ describe('MutationTestingService', () => {
             apexTestClassNames: ['mockery.ArgumentTest'],
             includeTestMethods: ['mockery.argumenttest.testfoo'],
             testClassResolutions: resolutions,
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -2686,8 +2693,9 @@ describe('MutationTestingService', () => {
           {
             apexClassName: 'TestClass',
             apexTestClassNames: ['FooTest', 'BarTest'],
+            testClassResolutions: resolutionsFor(['FooTest', 'BarTest']),
             excludeTestMethods: ['setup'],
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -2728,8 +2736,9 @@ describe('MutationTestingService', () => {
           {
             apexClassName: 'TestClass',
             apexTestClassNames: ['TestClassTest'],
+            testClassResolutions: resolutionsFor(['TestClassTest']),
             includeMutators: ['ArithmeticOperator', 'BoundaryCondition'],
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -2781,8 +2790,9 @@ describe('MutationTestingService', () => {
           {
             apexClassName: 'TestClass',
             apexTestClassNames: ['TestClassTest'],
+            testClassResolutions: resolutionsFor(['TestClassTest']),
             excludeMutators: ['ArithmeticOperator'],
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -3041,8 +3051,9 @@ describe('MutationTestingService', () => {
           {
             apexClassName: 'TestClass',
             apexTestClassNames: ['TestClassTest'],
+            testClassResolutions: resolutionsFor(['TestClassTest']),
             excludeTestMethods: ['testMethodA'],
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -3248,7 +3259,8 @@ describe('MutationTestingService', () => {
           {
             apexClassName: 'TestClass',
             apexTestClassNames: ['TestClassTest'],
-          } as ApexMutationParameter,
+            testClassResolutions: resolutionsFor(['TestClassTest']),
+          } as MutationRunParameter,
           messagesMock
         )
         const evaluateSpy = vi.fn().mockResolvedValue({
@@ -4108,8 +4120,9 @@ describe('MutationTestingService', () => {
           {
             apexClassName: 'TestClass',
             apexTestClassNames: ['TestClassTest'],
+            testClassResolutions: resolutionsFor(['TestClassTest']),
             excludeTestMethods: ['testMethodA', 'testMethodB'],
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -4181,8 +4194,9 @@ describe('MutationTestingService', () => {
           {
             apexClassName: 'TestClass',
             apexTestClassNames: ['TestClassTest'],
+            testClassResolutions: resolutionsFor(['TestClassTest']),
             dryRun: true,
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -4651,8 +4665,9 @@ describe('MutationTestingService', () => {
           {
             apexClassName: 'TestClass',
             apexTestClassNames: ['TestClassTest'],
+            testClassResolutions: resolutionsFor(['TestClassTest']),
             dryRun: false,
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -4695,8 +4710,9 @@ describe('MutationTestingService', () => {
           {
             apexClassName: 'TestClass',
             apexTestClassNames: ['TestClassTest'],
+            testClassResolutions: resolutionsFor(['TestClassTest']),
             skipPatterns: ['System\\.debug'],
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -4740,8 +4756,9 @@ describe('MutationTestingService', () => {
           {
             apexClassName: 'TestClass',
             apexTestClassNames: ['TestClassTest'],
+            testClassResolutions: resolutionsFor(['TestClassTest']),
             lines: ['1-5'],
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -4839,7 +4856,8 @@ describe('MutationTestingService', () => {
           {
             apexClassName: 'TestClass',
             apexTestClassNames: ['FooTest', 'BarTest'],
-          } as ApexMutationParameter,
+            testClassResolutions: resolutionsFor(['FooTest', 'BarTest']),
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -4968,8 +4986,9 @@ describe('MutationTestingService', () => {
           {
             apexClassName: 'TestClass',
             apexTestClassNames: ['FooTest', 'BarTest'],
+            testClassResolutions: resolutionsFor(['FooTest', 'BarTest']),
             mutationGrouping: true,
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -5036,7 +5055,8 @@ describe('MutationTestingService', () => {
           {
             apexClassName: 'TestClass',
             apexTestClassNames: ['FooTest', 'BarTest'],
-          } as ApexMutationParameter,
+            testClassResolutions: resolutionsFor(['FooTest', 'BarTest']),
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -5093,7 +5113,8 @@ describe('MutationTestingService', () => {
           {
             apexClassName: 'TestClass',
             apexTestClassNames: ['FooTest', 'BarTest'],
-          } as ApexMutationParameter,
+            testClassResolutions: resolutionsFor(['FooTest', 'BarTest']),
+          } as MutationRunParameter,
           messagesMock
         )
 
@@ -5312,8 +5333,9 @@ describe('MutationTestingService', () => {
           {
             apexClassName: 'TestClass',
             apexTestClassNames: ['TestClassTest'],
+            testClassResolutions: resolutionsFor(['TestClassTest']),
             ...(overrides.omitGrouping ? {} : { mutationGrouping: true }),
-          } as ApexMutationParameter,
+          } as MutationRunParameter,
           messagesMock
         )
       }
@@ -5695,7 +5717,7 @@ describe('MutationTestingService', () => {
     }
 
     const buildDryRunSut = (
-      testClassResolutions?: TestClassResolutions
+      testClassResolutions: TestClassResolutions
     ): MutationTestingService =>
       new MutationTestingService(
         progress,
@@ -5706,7 +5728,7 @@ describe('MutationTestingService', () => {
           apexTestClassNames: ['TestClassTest'],
           dryRun: true,
           testClassResolutions,
-        } as ApexMutationParameter,
+        } as MutationRunParameter,
         messagesMock
       )
 
@@ -5739,17 +5761,6 @@ describe('MutationTestingService', () => {
 
       // Assert
       expect(result.testClassResolutions).toEqual([resolution])
-    })
-
-    it('Given no resolutions map, When processing, Then the result carries an empty testClassResolutions array', async () => {
-      // Arrange
-      const dryRunSut = buildDryRunSut()
-
-      // Act
-      const result = await dryRunSut.process()
-
-      // Assert
-      expect(result.testClassResolutions).toEqual([])
     })
   })
 })

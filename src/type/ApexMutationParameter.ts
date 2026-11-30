@@ -17,5 +17,10 @@ export interface ApexMutationParameter {
   lines?: string[]
   mutationGrouping?: boolean
   testClassOrigins?: TestClassOrigins
-  testClassResolutions?: TestClassResolutions
+}
+
+// The field is not on ApexMutationParameter because that type is built before the
+// perimeter is assessed; a run only exists once the resolutions do.
+export interface MutationRunParameter extends ApexMutationParameter {
+  testClassResolutions: TestClassResolutions
 }

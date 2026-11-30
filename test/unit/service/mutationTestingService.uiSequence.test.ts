@@ -23,7 +23,7 @@ import {
 } from '../../../src/service/timeUtils.js'
 import { TypeDiscoverer } from '../../../src/service/typeDiscoverer.js'
 import { ApexMutation } from '../../../src/type/ApexMutation.js'
-import { ApexMutationParameter } from '../../../src/type/ApexMutationParameter.js'
+import { MutationRunParameter } from '../../../src/type/ApexMutationParameter.js'
 import type { TestClassResolutions } from '../../../src/type/TestClassResolution.js'
 import { recordUiCalls, type UiRecorder } from '../../utils/testUtil.js'
 
@@ -311,7 +311,7 @@ describe('MutationTestingService — golden UI-call sequence', () => {
 
   const buildSut = (
     ui: UiRecorder,
-    overrides: Partial<ApexMutationParameter> = {}
+    overrides: Partial<MutationRunParameter> = {}
   ): MutationTestingService => {
     const apexClassName = overrides.apexClassName ?? 'TestClass'
     const apexTestClassNames = overrides.apexTestClassNames ?? ['TestClassTest']
@@ -324,7 +324,7 @@ describe('MutationTestingService — golden UI-call sequence', () => {
         apexTestClassNames,
         testClassResolutions: resolutionsFor(apexTestClassNames),
         ...overrides,
-      } as ApexMutationParameter,
+      } as MutationRunParameter,
       messagesMock,
       ui.sink
     )
