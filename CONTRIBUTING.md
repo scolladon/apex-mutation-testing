@@ -67,6 +67,29 @@ What actually needs a licence:
 
 **The repository's key is for CI only.** It is an open-source project licence, and aer validates that it is being used from a GitHub Action on a public repository — so it does not work on a developer machine, by design. Running `aer server` locally needs a **developer licence**; a trial is available by registering an email address at [octoberswimmer.com](https://www.octoberswimmer.com/tools/aer/subscribe/).
 
+The `aer-e2e` CI leg runs unlicensed. The free-mode server stops after five minutes and the campaign takes about 20 seconds, so that leg does not use `AER_LICENSE_KEY`.
+
+#### Verifying the aer floor at release
+
+CI runs the latest aer release only; it never runs the floor (aer v1.3.12). Verify the floor by hand before each plugin release:
+
+```bash
+# 1. Download the floor binary (pick the asset for your platform)
+gh release download v1.3.12 -R octoberswimmer/aer-dist
+
+# 2. Serve the E2E fixture with a seeded session token (needs a developer licence locally)
+export AER_SEED_SESSION_TOKEN='00D000000000000!ci'
+aer server test/classes
+
+# 3. In another terminal, log in and run the campaign
+SF_ACCESS_TOKEN="$AER_SEED_SESSION_TOKEN" \
+  sf org login access-token -r http://127.0.0.1:8080 -a aer-e2e --no-prompt
+npm run test:e2e:aer:run:local
+
+# 4. Compare with the org snapshot
+npm run test:e2e:aer:validate
+```
+
 ## Testing
 
 ### Unit Testing
