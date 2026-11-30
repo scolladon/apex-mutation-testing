@@ -37,7 +37,14 @@
     "wireit": "0.15.0"
   },
   "overrides": {
-    "qs": "^6.15.2"
+    "qs": "^6.15.2",
+    "@stryker-mutator/core": {
+      "minimatch": "^11.0.1"
+    },
+    "ls-engines": {
+      "glob": "^14.0.2",
+      "minimatch": "^11.0.1"
+    }
   },
   "engines": {
     "node": "^22.22 || ^24.15 || >=26",
