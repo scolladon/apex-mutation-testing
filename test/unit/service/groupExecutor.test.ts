@@ -1,7 +1,10 @@
 import { Messages } from '@salesforce/core'
 import { Progress } from '@salesforce/sf-plugins-core'
 import type { CommonTokenStream } from 'apex-parser'
-import type { MutationTestBed } from '../../../src/port/mutationTestBed.js'
+import {
+  type MutationTestBed,
+  UnresolvedTestClassError,
+} from '../../../src/port/mutationTestBed.js'
 import { GroupExecutor } from '../../../src/service/groupExecutor.js'
 import { MutantGenerator } from '../../../src/service/mutantGenerator.js'
 import { MutationGroup } from '../../../src/service/mutationGrouper.js'
@@ -246,6 +249,71 @@ describe('GroupExecutor', () => {
         ([, payload]) => (payload as { info: string }).info
       )
       expect(infos).toContainEqual(expect.stringContaining('fallback'))
+    })
+  })
+
+  describe('Given a test class without resolution', () => {
+    const unresolved = new UnresolvedTestClassError('01pFOO')
+
+    it('When a singleton group is evaluated, Then the error propagates and no mutant is scored', async () => {
+      // Arrange
+      const sut = buildSut(
+        new Map<number, Set<TestMethodId>>([
+          [4, new Set(['FooTest.testZ'] as TestMethodId[])],
+        ])
+      )
+      runTestMethodsMock = vi.fn().mockRejectedValue(unresolved)
+      const group: MutationGroup = {
+        mutations: [mutationAt(4, 'Z')],
+        testMethods: new Set(['FooTest.testZ'] as TestMethodId[]),
+      }
+
+      // Act
+      const result = sut
+        .evaluate(group, 0, performance.now(), 1)
+        .catch((error: unknown) => error)
+
+      // Assert
+      expect(await result).toBe(unresolved)
+      expect(infoMessages().join('\n')).not.toContain('runtime error')
+    })
+
+    it('When a multi-mutation group is evaluated, Then the error propagates without retrying singletons', async () => {
+      // Arrange
+      const evaluateMock = vi.fn().mockRejectedValue(unresolved)
+      const sut = new GroupExecutor(
+        CLASS_NAME,
+        CLASS_BODY,
+        {} as CommonTokenStream,
+        new Map<number, Set<TestMethodId>>(),
+        {
+          mutateMany: vi.fn().mockReturnValue(MUTATED_BODY),
+        } as unknown as MutantGenerator,
+        { evaluate: evaluateMock } as unknown as MutationTestBed,
+        {
+          start: vi.fn(),
+          update: vi.fn(),
+          finish: vi.fn(),
+        } as unknown as Progress,
+        { getMessage: vi.fn(() => 'fallback') } as unknown as Messages<string>
+      )
+      const group: MutationGroup = {
+        mutations: [
+          mutationAt(7, 'A'),
+          mutationAt(3, 'B'),
+          mutationAt(11, 'C'),
+        ],
+        testMethods: new Set(['FooTest.testA'] as TestMethodId[]),
+      }
+
+      // Act
+      const result = sut
+        .evaluate(group, 0, performance.now(), 3)
+        .catch((error: unknown) => error)
+
+      // Assert
+      expect(await result).toBe(unresolved)
+      expect(evaluateMock).toHaveBeenCalledTimes(1)
     })
   })
 

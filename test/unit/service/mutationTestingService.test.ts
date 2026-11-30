@@ -11,6 +11,7 @@ import {
   CompilationCheckFailedError,
   RUN_TESTS,
   SKIP_TESTS,
+  UnresolvedTestClassError,
 } from '../../../src/port/mutationTestBed.js'
 import {
   MutantGenerator,
@@ -3200,6 +3201,26 @@ describe('MutationTestingService', () => {
           undefined,
           { stdout: true }
         )
+      })
+
+      it('Given a test class has no resolution, When processing, Then the run aborts with that error and the class is restored', async () => {
+        // Arrange
+        const unresolved = new UnresolvedTestClassError('01pFOO')
+        const evaluateSpy = vi.fn().mockRejectedValue(unresolved)
+        const bed = arrangeRepositoryAndRunner(evaluateSpy)
+        vi.mocked(MutantGenerator).mockImplementation(
+          class {
+            compute = vi.fn().mockReturnValue({
+              mutations: [{ ...mockMutation }],
+              tokenStream: {},
+            })
+            mutateMany = vi.fn().mockReturnValue('mutated code')
+          }
+        )
+
+        // Act & Assert
+        await expect(sut.process()).rejects.toBe(unresolved)
+        expect(bed.restore).toHaveBeenCalledWith(SKIP_TESTS)
       })
 
       it('Given the mutation loop throws an Error and rollback fails, When processing, Then both failures surface and the loop failure is the cause', async () => {

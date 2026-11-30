@@ -1,7 +1,11 @@
 import { Messages } from '@salesforce/core'
 import { Progress } from '@salesforce/sf-plugins-core'
 import type { CommonTokenStream } from 'apex-parser'
-import type { MutantVerdict, MutationTestBed } from '../port/mutationTestBed.js'
+import {
+  type MutantVerdict,
+  type MutationTestBed,
+  UnresolvedTestClassError,
+} from '../port/mutationTestBed.js'
 import { ApexMutation } from '../type/ApexMutation.js'
 import { ApexMutationTestResult } from '../type/ApexMutationTestResult.js'
 import type { ApexTestRunResult } from '../type/ApexTestRunResult.js'
@@ -56,7 +60,8 @@ type GroupOutcome = { kind: 'threw'; error: unknown } | MutantVerdict
 // test bed, attribute outcomes per mutation. A singleton group (k=1) is the
 // leaf case — error classification and status determination live here.
 // Multi-mutation groups (k>1) recurse into singletons on any failure
-// (thrown, non-compiling, missing outcome). All progress UI for a single
+// (thrown, non-compiling, missing outcome); the one throw never classified is
+// UnresolvedTestClassError, which aborts the run. All progress UI for a single
 // iteration is emitted from this class so the lifecycle service stays
 // focused on orchestration.
 export class GroupExecutor {
@@ -139,6 +144,10 @@ export class GroupExecutor {
     try {
       return await this.testBed.evaluate(mutated, tests)
     } catch (error: unknown) {
+      // An unresolved test class is a programming error of the run, not a
+      // mutant outcome: classifying it as `threw` would score the mutant as
+      // detected and, for k>1, retry it once per mutation.
+      if (error instanceof UnresolvedTestClassError) throw error
       return { kind: 'threw', error }
     }
   }
