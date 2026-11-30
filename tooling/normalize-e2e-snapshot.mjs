@@ -1,4 +1,11 @@
 import { readFileSync, writeFileSync } from 'node:fs'
+import {
+  compareMutantOrder,
+  DATA_ISLAND_REGEX,
+  maskRunTimestamp,
+  parseReportData,
+  VOLATILE_PLACEHOLDER,
+} from './e2eReportData.mjs'
 
 const file = 'test/e2e/index.html'
 const content = readFileSync(file, 'utf8')
@@ -12,25 +19,13 @@ const content = readFileSync(file, 'utf8')
 // The data island is escape-hardened by escaping < > and the line/paragraph
 // separators as \uXXXX. Those are JSON escapes, so the island parses as-is and
 // needs no reverse transform — only the same escaping reapplied on the way out.
-const dataIslandRegex =
-  /<script id="mutation-report-data" type="application\/json">([\s\S]+?)<\/script>/
-
-const match = content.match(dataIslandRegex)
-if (!match) {
-  // biome-ignore lint/suspicious/noConsole: surface failure in build logs
-  console.error('Could not find mutation-report-data script block in HTML')
-  process.exit(1)
-}
+const report = parseReportData(content, file)
 
 const escapeJsonIsland = s =>
   s.replaceAll(
     /[<>\u2028\u2029]/g,
     character => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`
   )
-
-const report = JSON.parse(match[1])
-
-const VOLATILE_PLACEHOLDER = 'E2E_TEST'
 
 // `killedBy` and `testsCompleted` are the only report fields a rerun can
 // legitimately change. The plugin runs tests with maxFailedTests: 0, so an
@@ -47,21 +42,10 @@ const normaliseVolatileAttribution = mutant => {
 }
 
 for (const fileData of Object.values(report.files)) {
-  fileData.mutants.sort((a, b) => {
-    const lineDiff = a.location.start.line - b.location.start.line
-    if (lineDiff !== 0) return lineDiff
-
-    const colDiff = a.location.start.column - b.location.start.column
-    if (colDiff !== 0) return colDiff
-
-    const nameCmp = a.mutatorName.localeCompare(b.mutatorName)
-    if (nameCmp !== 0) return nameCmp
-
-    return a.replacement.localeCompare(b.replacement)
-  })
+  fileData.mutants.sort(compareMutantOrder)
 
   for (const mutant of fileData.mutants) {
-    mutant.id = mutant.id.replace(/\d{13}/, VOLATILE_PLACEHOLDER)
+    mutant.id = maskRunTimestamp(mutant.id)
     normaliseVolatileAttribution(mutant)
   }
 }
@@ -75,7 +59,7 @@ const STRIPPED_BUNDLE_REGEX = /<head>([\s\S]+?)<\/head>/
 // report JSON would otherwise be interpreted as a substitution pattern and
 // silently corrupt the snapshot.
 let normalised = content.replace(
-  dataIslandRegex,
+  DATA_ISLAND_REGEX,
   () =>
     `<script id="mutation-report-data" type="application/json">${escapeJsonIsland(
       JSON.stringify(report)
