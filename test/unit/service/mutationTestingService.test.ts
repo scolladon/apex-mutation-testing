@@ -5576,6 +5576,7 @@ describe('MutationTestingService', () => {
             coloring: [0, 0],
             lowerBound: 1,
             optimal: true,
+            exhausted: false,
           })
           const localSut = buildGroupedSut({})
 
@@ -5608,6 +5609,7 @@ describe('MutationTestingService', () => {
             coloring: [0, 0],
             lowerBound: 1,
             optimal: true,
+            exhausted: false,
           })
 
           // Use the disjoint fixture but mock the grouper internals so
@@ -5659,6 +5661,7 @@ describe('MutationTestingService', () => {
             coloring: [0, 0],
             lowerBound: 1,
             optimal: true,
+            exhausted: false,
           })
           const localSut = buildGroupedSut({})
 
