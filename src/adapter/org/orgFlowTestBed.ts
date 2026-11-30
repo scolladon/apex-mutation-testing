@@ -315,7 +315,9 @@ export class OrgFlowTestBed implements FlowTestBed {
       failures.push(...(await this.restoreFlowTests(session)))
     })
     if (session.mode === 'activate') {
-      await attempt(() => this.reactivateOriginal(session))
+      await attempt(async () =>
+        this.reactivateOriginal(session, await this.readVersions(session))
+      )
     }
     await attempt(() => this.deleteCreatedVersions(session))
     if (session.flowTouched) {
@@ -636,20 +638,14 @@ export class OrgFlowTestBed implements FlowTestBed {
   // An activation names a version number, and a deleted version's number is
   // given to the next one created: the number must still be the run's own
   // version right before the activation, and the Active version must be
-  // that very record right after it.
+  // that very record right after it. `temporary` is read right after the
+  // deploy and nothing is awaited in between, so it is that last look: a
+  // second reading here would add a round trip and leave the same gap
+  // before the activation.
   private async activateTemporaryVersion(
     session: Session,
     temporary: FlowVersionRow
   ): Promise<void> {
-    const before = await this.readVersions(session)
-    if (
-      before.find(version => version.versionNumber === temporary.versionNumber)
-        ?.id !== temporary.id
-    ) {
-      throw new FlowChangedOutsideRunError(session.source.apiName, [
-        temporary.versionNumber,
-      ])
-    }
     await this.versions.activateVersion(
       session.definitionId,
       temporary.versionNumber
@@ -658,7 +654,7 @@ export class OrgFlowTestBed implements FlowTestBed {
     const activated = after.find(
       version => version.versionNumber === temporary.versionNumber
     )
-    // A save landing between the check above and the activation re-keys the
+    // A save landing between that reading and the activation re-keys the
     // run's Draft (the API has no compare-and-swap): the activation, the
     // run's own act, then made somebody else's content Active. It is undone
     // at once — the original Active again — before the run stops.
@@ -691,8 +687,7 @@ export class OrgFlowTestBed implements FlowTestBed {
     runError: unknown
   ): Promise<void> {
     try {
-      await this.observe(session)
-      await this.reactivateOriginal(session)
+      await this.reactivateOriginal(session, await this.observe(session))
       await this.deleteCreatedVersions(session)
       await this.assertAtRest(session)
     } catch (revertError: unknown) {
@@ -706,10 +701,14 @@ export class OrgFlowTestBed implements FlowTestBed {
 
   // The original is activated again only over a version this run created:
   // any other Active version — or none at all — is somebody else's doing,
-  // and is left as it is.
-  private async reactivateOriginal(session: Session): Promise<void> {
+  // and is left as it is. `versions` is the caller's own latest reading, so
+  // a caller that has just read them does not pay for a second one.
+  private async reactivateOriginal(
+    session: Session,
+    versions: FlowVersionRow[]
+  ): Promise<void> {
     const original = activeRowOf(session.snapshot) as FlowVersionRow
-    const active = activeRowOf(await this.readVersions(session))
+    const active = activeRowOf(versions)
     if (active?.id === original.id) return
     if (!active || !session.created.has(active.id)) {
       throw new FlowForeignActiveVersionError(

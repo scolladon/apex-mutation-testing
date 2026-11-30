@@ -1501,7 +1501,8 @@ sf apex mutation flow run -f Account_After -o MySandbox
 ├─ 5. BASELINE          the original goes through the per-mutant cycle; every FlowTest must pass
 ├─ 6. EVALUATE          per mutant: applyEdits(original, edits) → evaluate → verdict
 │                         org still as the run left it? → deploy (marked)
-│                         activate mode: temp Draft (marked, Id recorded) → still ours? → activate
+│                         activate mode: temp Draft (marked, Id recorded on the reading that
+│                         follows the deploy, the last look before the write) → activate
 │                         → Active is that Id? → run + completeness + version check
 │                         → original Active again → temp deleted (org at its snapshot)
 │                         3 RuntimeErrors in a row → FlowRuntimeErrorStreakError
@@ -1560,6 +1561,15 @@ Apex engine, which replaces the class under test in the org. A Flow is capped at
 `activate` needs one free slot and refuses to start otherwise (`FlowVersionLimitError`).
 Deleted version numbers are reused, so the temporary version keeps the same number throughout.
 
+Every write is decided on a reading of the versions made right before it, and on one only.
+The reading that follows a deploy both records what the deploy created and is the last look
+before the activation; the reading that follows the test run both attributes versions and
+tells whether the original has to be activated again. A second reading at either point cost a
+round trip per evaluation and narrowed nothing: the gap before a write is that write's own
+round trip, whichever reading came last. The reading that opens an evaluation stays, although
+another one closed the evaluation before it: what happens between two evaluations belongs to
+the caller, and the run never writes on a reading older than its own last await.
+
 Every XML an evaluation deploys — the baseline's included, in both modes — carries
 `[apex-mutation-testing]` (`TEMPORARY_VERSION_MARKER`) in its description, followed by a
 token unique to the deploy (`run=<run id>.<deploy number>`, `deployMarker`). In `activate`
@@ -1604,7 +1614,7 @@ them.
 The run checks the org's own state rather than trusting the model above:
 
 - **Untouched before every write.** The sandbox may be shared, and a run may be long. Before
-  each deploy, before each activation, and before the restore deploys a Draft's original
+  each deploy, and before the restore deploys a Draft's original
   content or a FlowTest back, the versions
   are listed and compared with those the run last left, **record Ids and statuses included**:
   a version somebody saved (a Draft saved in place gets a new Id), added, removed, activated
@@ -1623,9 +1633,11 @@ The run checks the org's own state rather than trusting the model above:
   and reads the re-pinned ones back (`FlowTestRestorePinError` when their associations differ).
   A FlowTest somebody edited or deleted meanwhile is reported, never written over or recreated
   (`FlowTestChangedOutsideRunError`).
-- **Activation by Id.** An activation names a version number, and numbers are reused: right
-  before it, the number must still be the run's own version record, and right after it, the
-  Active version must be that record (`FlowChangedOutsideRunError` otherwise).
+- **Activation by Id.** An activation names a version number, and numbers are reused. The
+  version activated is the record the reading that follows the deploy attributed to the run,
+  with nothing awaited between that reading and the activation; right after it, the Active
+  version must be that record — otherwise the original is activated again at once and the
+  run stops (`FlowChangedOutsideRunError`).
 - **Executed version.** The runner never says which version it ran, but `FlowTestResult` does
   (`FlowVersionNumber`). It is read before and after every FlowTest run
   (`FlowTestResultRepository`); the rows that are new or rewritten must exist and all name the

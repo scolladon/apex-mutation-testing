@@ -1790,16 +1790,73 @@ describe('OrgFlowTestBed', () => {
     })
   })
 
+  describe('the round trips of one evaluation', () => {
+    const callsInOrder = (org: FakeOrg): string[] =>
+      [
+        org.versionRepository.listVersions,
+        org.versionRepository.activateVersion,
+        org.versionRepository.deleteVersion,
+        org.metadata.deploy,
+        org.resultRepository.listResults,
+        org.runner.runFlowTests,
+      ]
+        .flatMap(mock =>
+          mock.mock.invocationCallOrder.map((order, index) => ({
+            order,
+            call:
+              mock === org.versionRepository.activateVersion
+                ? `activateVersion ${mock.mock.calls[index][1]}`
+                : mock.getMockName(),
+          }))
+        )
+        .sort((a, b) => a.order - b.order)
+        .map(({ call }) => call)
+
+    it('Given an Active original at rest, When one mutant is evaluated, Then every write is preceded by exactly one reading of the versions', async () => {
+      // Arrange
+      const org = new FakeOrg(['Active'])
+      org.versionRepository.listVersions.mockName('listVersions')
+      org.versionRepository.deleteVersion.mockName('deleteVersion')
+      org.metadata.deploy.mockName('deploy')
+      org.resultRepository.listResults.mockName('listResults')
+      org.runner.runFlowTests.mockName('runFlowTests')
+      const sut = build(org)
+      await sut.prepare(source('Active'), hooks())
+      vi.clearAllMocks()
+
+      // Act
+      await sut.evaluate(mutant('Active', 0))
+
+      // Assert — a reading right after another one adds a round trip and
+      // tells the write that follows nothing the first did not
+      expect(callsInOrder(org)).toEqual([
+        'listVersions',
+        'deploy',
+        'listVersions',
+        'activateVersion 2',
+        'listVersions',
+        'listResults',
+        'runFlowTests',
+        'listResults',
+        'listVersions',
+        'activateVersion 1',
+        'listVersions',
+        'deleteVersion',
+        'listVersions',
+      ])
+    })
+  })
+
   describe('activation of the record the run created', () => {
     it('Given the temporary version number taken over by a version of a colleague before the activation, When evaluated, Then it is not activated and the run stops', async () => {
-      // Arrange
+      // Arrange — the takeover is there for the reading that follows the
+      // deploy, the last one before the activation
       const org = new FakeOrg(['Active'])
       const sut = build(org)
       await sut.prepare(source('Active'), hooks())
       const list = org.versionRepository.listVersions.getMockImplementation()
       const real = async () => (list as NonNullable<typeof list>)()
       org.versionRepository.listVersions
-        .mockImplementationOnce(real)
         .mockImplementationOnce(real)
         .mockImplementationOnce(async () => {
           const temporary = org.versions[1]
@@ -1814,16 +1871,14 @@ describe('OrgFlowTestBed', () => {
 
       // Assert
       expect(error).toBeInstanceOf(FlowRevertError)
-      expect(failuresOf(error)[1]).toBe(
-        "Flow 'Account_After' was changed outside the run (versions 2)"
-      )
+      expect(failuresOf(error)[1]).toBe(GUARD_MESSAGE)
       expect(org.activations).toEqual([])
       expect(org.versions[1].xml).toBe(COLLEAGUE_XML)
     })
 
     it('Given a colleague saving over the temporary Draft as it is activated, When evaluated, Then the run undoes its own activation at once and stops, their content kept', async () => {
-      // Arrange — seen on a sandbox: the save lands between the Id check and
-      // the activation, which names a number, so it activates their record
+      // Arrange — seen on a sandbox: the save lands between the last reading
+      // and the activation, which names a number, so it activates their record
       const org = new FakeOrg(['Active'])
       const sut = build(org)
       await sut.prepare(source('Active'), hooks())
@@ -2348,14 +2403,14 @@ describe('OrgFlowTestBed', () => {
     )
 
     it('Given the temporary version deleted right before its activation, When evaluated, Then it is not activated and the run stops', async () => {
-      // Arrange
+      // Arrange — it is already gone for the reading that follows the deploy,
+      // the last one before the activation
       const org = new FakeOrg(['Active'])
       const sut = build(org)
       await sut.prepare(source('Active'), hooks())
       const list = org.versionRepository.listVersions.getMockImplementation()
       const real = async () => (list as NonNullable<typeof list>)()
       org.versionRepository.listVersions
-        .mockImplementationOnce(real)
         .mockImplementationOnce(real)
         .mockImplementationOnce(async () => {
           org.versions.pop()
@@ -2367,9 +2422,7 @@ describe('OrgFlowTestBed', () => {
       const error = await sut.evaluate(mutant('Active', 0)).catch(e => e)
 
       // Assert
-      expect(error).toEqual(
-        new FlowChangedOutsideRunError('Account_After', [2])
-      )
+      expect(error).toBeInstanceOf(FlowVersionGuardError)
       expect(org.activations).toEqual([])
     })
 
