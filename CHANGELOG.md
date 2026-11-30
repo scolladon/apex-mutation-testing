@@ -2,6 +2,27 @@
 
 <!-- markdownlint-disable MD024 -->
 
+## [2.0.0](https://github.com/scolladon/apex-mutation-testing/compare/v1.10.0...v2.0.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* refuse to run the apex command against a production org ([#170](https://github.com/scolladon/apex-mutation-testing/issues/170))
+
+### Features
+
+* refuse to run the apex command against a production org ([#170](https://github.com/scolladon/apex-mutation-testing/issues/170)) ([f12492f](https://github.com/scolladon/apex-mutation-testing/commit/f12492f80b40c7d0656f6c0309c60f93d8021191))
+
+
+### Bug Fixes
+
+* restore aer server support ([#173](https://github.com/scolladon/apex-mutation-testing/issues/173)) ([ce692bb](https://github.com/scolladon/apex-mutation-testing/commit/ce692bbf5615a1c217395d9d004750c50e08313d))
+
+
+### Performance Improvements
+
+* cut the org round trips a campaign makes ([#171](https://github.com/scolladon/apex-mutation-testing/issues/171)) ([799d353](https://github.com/scolladon/apex-mutation-testing/commit/799d3539b3dea278d57f61068b38bab921dec469))
+
 ## [1.10.0](https://github.com/scolladon/apex-mutation-testing/compare/v1.9.1...v1.10.0) (2026-11-20)
 
 
