@@ -38,7 +38,7 @@ describe('UnresolvedTestClassError', () => {
     expect(sut).toBeInstanceOf(Error)
     expect(sut.classId).toBe('01pjV000000EE9bQAG')
     expect(sut.message).toBe(
-      'ApexTestRunner: test class 01pjV000000EE9bQAG has no resolution in this run'
+      'test class 01pjV000000EE9bQAG has no resolution in this run'
     )
     expect(sut.name).toBe('UnresolvedTestClassError')
   })

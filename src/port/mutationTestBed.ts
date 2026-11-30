@@ -61,7 +61,7 @@ export class CompilationCheckFailedError extends Error {
 // it must stop the campaign, never become a mutant status.
 export class UnresolvedTestClassError extends Error {
   constructor(public readonly classId: string) {
-    super(`ApexTestRunner: test class ${classId} has no resolution in this run`)
+    super(`test class ${classId} has no resolution in this run`)
     this.name = 'UnresolvedTestClassError'
   }
 }
