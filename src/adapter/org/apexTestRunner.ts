@@ -1,6 +1,7 @@
 import {
   type ApexTestResultData,
   ApexTestResultOutcome,
+  ApexTestRunResultStatus,
   type ApexTestSetupData,
   type CodeCoverageResult,
   type PerClassCoverage,
@@ -18,7 +19,11 @@ import type {
   ApexTestRunResult,
 } from '../../type/ApexTestRunResult.js'
 import type { FlowTestRunResult } from '../../type/FlowTestRunResult.js'
-import { type TestMethodId, toTestItems } from '../../type/TestMethodId.js'
+import {
+  qualifyTestMethod,
+  type TestMethodId,
+  toTestItems,
+} from '../../type/TestMethodId.js'
 
 export interface BaselineTestResult {
   outcome: string
@@ -56,7 +61,14 @@ const toApexClassCoverage = (
   coveredLines: coverage.coveredLines,
 })
 
-const toApexTestRunResult = (testResult: TestResult): ApexTestRunResult => ({
+// What this adapter reads off a test run, whichever transport — and however
+// many calls — produced it. The vendor's own TestResult satisfies it as is;
+// a run made of several calls states only what holds for all of them.
+type TestRun = Pick<TestResult, 'tests' | 'setup' | 'codecoverage'> & {
+  summary: Pick<TestResult['summary'], 'outcome'>
+}
+
+const toApexTestRunResult = (testResult: TestRun): ApexTestRunResult => ({
   outcome: testResult.summary.outcome,
   tests: (testResult.tests ?? []).map(toApexTestMethodResult),
   classCoverage: testResult.codecoverage?.map(toApexClassCoverage),
@@ -218,9 +230,8 @@ const normalizeSyncCompileFailure = (testResult: TestResult): TestResult => {
 // accepts: TestItem.className is documented as "Should include namespace if
 // needed"); the per-mutant re-run passes the org Id the run already
 // resolved.
-type TestItems =
-  | { className: string; testMethods?: string[] }[]
-  | { classId: string; testMethods: string[] }[]
+type MethodTests = { classId: string; testMethods: string[] }[]
+type TestItems = { className: string; testMethods?: string[] }[] | MethodTests
 
 // Named for the caller's intent rather than the vendor payload's inverted
 // `skipCodeCoverage` field, so a call site reads as what it asks for, not as
@@ -244,6 +255,23 @@ const SYNC_ELIGIBLE_TEST_CLASS_COUNT = 1
 // stop the run at the first failure, on both transports — named for what it
 // does, not for the vendor field (maxFailedTests) it is assigned into below
 const STOP_AT_FIRST_FAILURE = 0
+// The longest a multi-class test set may be expected to run, by the
+// baseline's own timings, to go class by class on the synchronous transport.
+// Those calls run one after the other, while a single asynchronous run
+// executes its classes in parallel, so the sequence only pays while the
+// tests themselves are short. Measured on a scratch org, at the median:
+// tests of no duration took 0.5 s class by class against 1.6 s
+// asynchronously for two classes, and 9.7 s against 16.6 s for forty; eight
+// classes of 3 s each took 27 s against 5 to 14 s. At every size measured,
+// the asynchronous run's fixed cost exceeded what one second of tests can
+// gain from running in parallel.
+const SEQUENTIAL_SYNC_BUDGET_MS = 1_000
+// What a method the baseline never timed is counted for: nothing says it is
+// short, so it fits no budget.
+const UNTIMED = Number.POSITIVE_INFINITY
+// Stryker disable next-line StringLiteral: this value is only ever compared
+// via === 'with-coverage'; no other reader exists.
+const WITHOUT_COVERAGE: CoverageRequest = 'without-coverage'
 
 // Preserves identity for a real Error — including any structured errorCode,
 // name and stack the org attached — and only wraps a non-Error rejection.
@@ -296,11 +324,15 @@ export class ApexTestRunner {
   private syncFallbackReported = false
   // Set once a permanent capability gap is observed (a missing View Setup
   // permission never grants itself mid-campaign) — skips the synchronous
-  // attempt on every later single-class call for the rest of this adapter's
+  // attempt on every later call for the rest of this adapter's
   // session, so a permanently unavailable transport costs exactly one
   // wasted round-trip per campaign. A transient error code leaves this
   // false, so the synchronous transport is retried on the next call.
   private syncTransportDisabled = false
+  // The run time the baseline measured for each test method, kept for the
+  // session: it is what says whether a later multi-class set is short enough
+  // to run class by class.
+  private readonly baselineRunTimes = new Map<TestMethodId, number>()
 
   constructor(connection: Connection, options: ApexTestRunnerOptions = {}) {
     this.testService = new TestService(connection)
@@ -317,6 +349,7 @@ export class ApexTestRunner {
     )
     const { compileFailures, otherFailureCount, executedTests, testsRan } =
       partitionOutcomes(testResult.tests ?? [], testResult.setup)
+    this.recordRunTimes(executedTests)
     return {
       outcome: testResult.summary.outcome,
       testsRan,
@@ -331,13 +364,11 @@ export class ApexTestRunner {
   public async runTestMethods(
     testMethods: ReadonlySet<TestMethodId>
   ): Promise<ApexTestRunResult> {
-    const testResult = await this.runTests(
-      toTestItems(testMethods),
-      // Stryker disable next-line StringLiteral: this value is only ever
-      // compared via === 'with-coverage'; no other reader exists.
-      'without-coverage'
-    )
-    return toApexTestRunResult(testResult)
+    const tests = toTestItems(testMethods)
+    const testRun = this.runsClassByClass(tests, testMethods)
+      ? await this.runClassByClass(tests)
+      : await this.runTests(tests, WITHOUT_COVERAGE)
+    return toApexTestRunResult(testRun)
   }
 
   // FlowTests run through the same two transports as Apex tests: the test
@@ -355,9 +386,7 @@ export class ApexTestRunner {
           testMethods: testNames,
         },
       ],
-      // Stryker disable next-line StringLiteral: this value is only ever
-      // compared via === 'with-coverage'; no other reader exists.
-      'without-coverage'
+      WITHOUT_COVERAGE
     )
     return toFlowTestRunResult(testResult)
   }
@@ -372,13 +401,75 @@ export class ApexTestRunner {
       : this.runTestAsynchronous(tests, coverage)
   }
 
-  // runTestsSynchronous requires the View Setup user permission, which the
-  // asynchronous path never needed. A thrown sync error is reported once,
-  // then the exact same payload is retried on the asynchronous transport —
-  // bounded to one retry per call, and whatever the retry throws propagates
-  // untouched. The asynchronous call is issued before reporting so a
-  // throwing report callback (the caller's stdout write, not this adapter's
-  // concern) never preempts the fallback attempt itself.
+  // A set spanning several classes goes class by class only when the
+  // synchronous transport is still available and the baseline timed every
+  // method asked for, at a total within the budget.
+  private runsClassByClass(
+    tests: MethodTests,
+    testMethods: ReadonlySet<TestMethodId>
+  ): boolean {
+    return (
+      // Stryker disable next-line EqualityOperator: one class runs the same
+      // single synchronous call, with the same fallback, on either path, so
+      // >= answers alike; an empty set is refused either way.
+      tests.length > SYNC_ELIGIBLE_TEST_CLASS_COUNT &&
+      !this.syncTransportDisabled &&
+      this.fitsSequentialBudget(testMethods)
+    )
+  }
+
+  private fitsSequentialBudget(
+    testMethods: ReadonlySet<TestMethodId>
+  ): boolean {
+    let expectedMs = 0
+    for (const testMethod of testMethods) {
+      expectedMs += this.baselineRunTimes.get(testMethod) ?? UNTIMED
+    }
+    return expectedMs <= SEQUENTIAL_SYNC_BUDGET_MS
+  }
+
+  private recordRunTimes(tests: ApexTestResultData[]): void {
+    for (const test of tests) {
+      this.baselineRunTimes.set(
+        qualifyTestMethod(test.apexClass.id, test.methodName),
+        test.runTime
+      )
+    }
+  }
+
+  // Falls back as a whole: a call that throws part-way sends the full set to
+  // one asynchronous run, not the classes left over to one run each.
+  private async runClassByClass(tests: MethodTests): Promise<TestRun> {
+    try {
+      return await this.runEachClassSynchronously(tests)
+    } catch (error: unknown) {
+      return this.fallBackToAsynchronous(error, tests, WITHOUT_COVERAGE)
+    }
+  }
+
+  // One call per class, in payload order and never two at once: the org
+  // refuses a synchronous run while another is in flight (ORG_ADMIN_LOCKED),
+  // it does not queue it. The sequence ends at the first class that does not
+  // pass — stop at the first failure, as one asynchronous run applies it
+  // across its classes — so the rows that ran travel under that class's
+  // outcome, and under Passed only when every class passed.
+  private async runEachClassSynchronously(
+    tests: MethodTests
+  ): Promise<TestRun> {
+    const rows: ApexTestResultData[] = []
+    for (const classTests of tests) {
+      const { summary, tests: classRows } = await this.runTestSynchronous(
+        [classTests],
+        WITHOUT_COVERAGE
+      )
+      rows.push(...(classRows ?? []))
+      if (summary.outcome !== ApexTestRunResultStatus.Passed) {
+        return { summary: { outcome: summary.outcome }, tests: rows }
+      }
+    }
+    return { summary: { outcome: ApexTestRunResultStatus.Passed }, tests: rows }
+  }
+
   private async runPreferringSync(
     tests: TestItems,
     coverage: CoverageRequest
@@ -386,27 +477,42 @@ export class ApexTestRunner {
     try {
       return await this.runTestSynchronous(tests, coverage)
     } catch (error: unknown) {
-      const reportableError = toReportableError(error)
-      if (isPermanentSyncFailure(reportableError)) {
-        this.syncTransportDisabled = true
-      }
-      const fallback = this.runTestAsynchronous(tests, coverage)
-      // Attach a handler before the report below can throw: the report is
-      // the caller's own callback (a stdout write in production) and can
-      // reject `runPreferringSync` before `return fallback` ever runs,
-      // leaving `fallback` referenced by nothing. A rejected promise with
-      // no handler by the next tick surfaces as a Node `unhandledRejection`
-      // and, under the default `--unhandled-rejections=throw`, terminates
-      // the process. The no-op below only silences that dangling listener —
-      // it does not consume `fallback` itself, so the `return fallback`
-      // below still hands the caller a promise that rejects with the exact
-      // same reason whenever the report does not throw.
-      void fallback.catch(() => {
-        // Intentional no-op: only silences the unhandled-rejection listener.
-      })
-      this.reportSyncFallback(reportableError)
-      return fallback
+      return this.fallBackToAsynchronous(error, tests, coverage)
     }
+  }
+
+  // runTestsSynchronous requires the View Setup user permission, which the
+  // asynchronous path never needed. A thrown sync error is reported once,
+  // then the exact same payload is retried on the asynchronous transport —
+  // bounded to one retry per call, and whatever the retry throws propagates
+  // untouched. The asynchronous call is issued before reporting so a
+  // throwing report callback (the caller's stdout write, not this adapter's
+  // concern) never preempts the fallback attempt itself.
+  private fallBackToAsynchronous(
+    error: unknown,
+    tests: TestItems,
+    coverage: CoverageRequest
+  ): Promise<TestResult> {
+    const reportableError = toReportableError(error)
+    if (isPermanentSyncFailure(reportableError)) {
+      this.syncTransportDisabled = true
+    }
+    const fallback = this.runTestAsynchronous(tests, coverage)
+    // Attach a handler before the report below can throw: the report is
+    // the caller's own callback (a stdout write in production) and can
+    // throw before `return fallback` ever runs, leaving `fallback`
+    // referenced by nothing. A rejected promise with no handler by the next
+    // tick surfaces as a Node `unhandledRejection` and, under the default
+    // `--unhandled-rejections=throw`, terminates the process. The no-op
+    // below only silences that dangling listener — it does not consume
+    // `fallback` itself, so the `return fallback` below still hands the
+    // caller a promise that rejects with the exact same reason whenever the
+    // report does not throw.
+    void fallback.catch(() => {
+      // Intentional no-op: only silences the unhandled-rejection listener.
+    })
+    this.reportSyncFallback(reportableError)
+    return fallback
   }
 
   private reportSyncFallback(error: Error): void {

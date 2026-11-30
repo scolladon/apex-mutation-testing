@@ -1150,7 +1150,7 @@ describe('ApexTestRunner', () => {
 
     describe('given a mixed-class id set', () => {
       it('then should fold the ids into one test entry per declaring class', async () => {
-        // Arrange — two classes stay on the asynchronous transport
+        // Arrange — two classes the baseline never timed stay on the asynchronous transport
         const mockTestResult = { summary: { outcome: 'Passed' } }
         runTestAsynchronousMock.mockResolvedValue(mockTestResult)
 
@@ -1172,6 +1172,309 @@ describe('ApexTestRunner', () => {
           },
           false
         )
+        expect(runTestSynchronousMock).not.toHaveBeenCalled()
+      })
+    })
+
+    describe('given a test set spanning several classes that the baseline timed', () => {
+      const timedRow = (
+        classId: string,
+        methodName: string,
+        runTime: number
+      ) => ({
+        apexClass: { id: classId, name: classId },
+        methodName,
+        outcome: ApexTestResultOutcome.Pass,
+        runTime,
+      })
+
+      const syncPayload = (classId: string, testMethods: string[]) => [
+        {
+          tests: [{ classId, testMethods }],
+          skipCodeCoverage: true,
+          maxFailedTests: 0,
+        },
+        false,
+      ]
+
+      // The baseline of a multi-class perimeter is one asynchronous run; its
+      // rows carry the run time each method took.
+      const timeBaseline = async (
+        runner: ApexTestRunner,
+        rows: ReturnType<typeof timedRow>[]
+      ) => {
+        runTestAsynchronousMock.mockResolvedValueOnce({
+          summary: { outcome: 'Passed' },
+          tests: rows,
+        })
+        await runner.getTestMethodsPerLines(['A', 'B', 'C'], {
+          fidelity: 'per-test' as const,
+          getTestMethodsPerLine: vi.fn().mockReturnValue(new Map()),
+        })
+        runTestAsynchronousMock.mockClear()
+      }
+
+      it('Given methods whose baseline run times total the budget exactly, When running them, Then each class runs in its own synchronous call, in payload order, and nothing is queued', async () => {
+        // Arrange — 400 + 300 + 300 = 1000 ms, the budget itself
+        await timeBaseline(sut, [
+          timedRow('A', 'm1', 400),
+          timedRow('A', 'm2', 300),
+          timedRow('B', 'm3', 300),
+        ])
+        runTestSynchronousMock.mockResolvedValue({
+          summary: { outcome: 'Passed' },
+        })
+
+        // Act
+        await sut.runTestMethods(
+          new Set<TestMethodId>(['A.m1', 'A.m2', 'B.m3'])
+        )
+
+        // Assert
+        expect(runTestSynchronousMock.mock.calls).toEqual([
+          syncPayload('A', ['m1', 'm2']),
+          syncPayload('B', ['m3']),
+        ])
+        expect(runTestAsynchronousMock).not.toHaveBeenCalled()
+      })
+
+      it('Given methods whose baseline run times total one millisecond over the budget, When running them, Then the whole set stays on one asynchronous run', async () => {
+        // Arrange — 400 + 300 + 301 = 1001 ms
+        await timeBaseline(sut, [
+          timedRow('A', 'm1', 400),
+          timedRow('A', 'm2', 300),
+          timedRow('B', 'm3', 301),
+        ])
+        runTestAsynchronousMock.mockResolvedValue({
+          summary: { outcome: 'Passed' },
+        })
+
+        // Act
+        await sut.runTestMethods(
+          new Set<TestMethodId>(['A.m1', 'A.m2', 'B.m3'])
+        )
+
+        // Assert
+        expect(runTestAsynchronousMock).toHaveBeenCalledExactlyOnceWith(
+          {
+            tests: [
+              { classId: 'A', testMethods: ['m1', 'm2'] },
+              { classId: 'B', testMethods: ['m3'] },
+            ],
+            testLevel: TestLevel.RunSpecifiedTests,
+            skipCodeCoverage: true,
+            maxFailedTests: 0,
+          },
+          false
+        )
+        expect(runTestSynchronousMock).not.toHaveBeenCalled()
+      })
+
+      it('Given one method the baseline never timed, When running a set that includes it, Then the whole set stays on one asynchronous run', async () => {
+        // Arrange — B.m3 has no measured run time: nothing says it is short
+        await timeBaseline(sut, [timedRow('A', 'm1', 1)])
+        runTestAsynchronousMock.mockResolvedValue({
+          summary: { outcome: 'Passed' },
+        })
+
+        // Act
+        await sut.runTestMethods(new Set<TestMethodId>(['A.m1', 'B.m3']))
+
+        // Assert
+        expect(runTestAsynchronousMock).toHaveBeenCalledOnce()
+        expect(runTestSynchronousMock).not.toHaveBeenCalled()
+      })
+
+      it('Given a first class still running, When running a short multi-class set, Then the next class is not started until it has answered', async () => {
+        // Arrange — two synchronous runs in flight at once are refused by
+        // the org (ORG_ADMIN_LOCKED), so the calls must never overlap
+        await timeBaseline(sut, [
+          timedRow('A', 'm1', 1),
+          timedRow('B', 'm2', 1),
+        ])
+        let answerFirstClass: (value: unknown) => void = () => undefined
+        runTestSynchronousMock
+          .mockReturnValueOnce(
+            new Promise(resolve => {
+              answerFirstClass = resolve
+            })
+          )
+          .mockResolvedValueOnce({ summary: { outcome: 'Passed' } })
+
+        // Act
+        const running = sut.runTestMethods(
+          new Set<TestMethodId>(['A.m1', 'B.m2'])
+        )
+        await Promise.resolve()
+        const callsWhileFirstClassRuns =
+          runTestSynchronousMock.mock.calls.length
+        answerFirstClass({ summary: { outcome: 'Passed' } })
+        await running
+
+        // Assert
+        expect(callsWhileFirstClassRuns).toBe(1)
+        expect(runTestSynchronousMock).toHaveBeenCalledTimes(2)
+      })
+
+      it('Given every class passes, When running a short multi-class set, Then the result carries the rows of every class under a Passed outcome', async () => {
+        // Arrange
+        await timeBaseline(sut, [
+          timedRow('A', 'm1', 1),
+          timedRow('B', 'm2', 1),
+        ])
+        const rowOfA = timedRow('A', 'm1', 1)
+        const rowOfB = timedRow('B', 'm2', 1)
+        runTestSynchronousMock
+          .mockResolvedValueOnce({
+            summary: { outcome: 'Passed' },
+            tests: [rowOfA],
+          })
+          .mockResolvedValueOnce({
+            summary: { outcome: 'Passed' },
+            tests: [rowOfB],
+          })
+
+        // Act
+        const result = await sut.runTestMethods(
+          new Set<TestMethodId>(['A.m1', 'B.m2'])
+        )
+
+        // Assert
+        expect(result).toEqual({
+          outcome: 'Passed',
+          tests: [mappedTest(rowOfA), mappedTest(rowOfB)],
+        })
+      })
+
+      it('Given the second of three classes fails, When running a short multi-class set, Then the third class never runs and the result carries the rows that ran under the failing outcome', async () => {
+        // Arrange — stop at the first failure, as the asynchronous run does
+        // across classes
+        await timeBaseline(sut, [
+          timedRow('A', 'm1', 1),
+          timedRow('B', 'm2', 1),
+          timedRow('C', 'm3', 1),
+        ])
+        const rowOfA = timedRow('A', 'm1', 1)
+        const failingRowOfB = {
+          ...timedRow('B', 'm2', 1),
+          outcome: ApexTestResultOutcome.Fail,
+        }
+        runTestSynchronousMock
+          .mockResolvedValueOnce({
+            summary: { outcome: 'Passed' },
+            tests: [rowOfA],
+          })
+          .mockResolvedValueOnce({
+            summary: { outcome: 'Failed' },
+            tests: [failingRowOfB],
+          })
+
+        // Act
+        const result = await sut.runTestMethods(
+          new Set<TestMethodId>(['A.m1', 'B.m2', 'C.m3'])
+        )
+
+        // Assert
+        expect(runTestSynchronousMock).toHaveBeenCalledTimes(2)
+        expect(result).toEqual({
+          outcome: 'Failed',
+          tests: [mappedTest(rowOfA), mappedTest(failingRowOfB)],
+        })
+      })
+
+      it('Given the synchronous call of the second class throws, When running a short multi-class set, Then the whole set is retried as one asynchronous run and the reason is reported', async () => {
+        // Arrange — the same payload on the other transport, not the one
+        // class that failed: a single retry covers every class
+        const onSyncFallback = vi.fn()
+        const fallbackSut = new ApexTestRunner(connectionStub, {
+          onSyncFallback,
+        })
+        await timeBaseline(fallbackSut, [
+          timedRow('A', 'm1', 1),
+          timedRow('B', 'm2', 1),
+        ])
+        const syncError = new Error('admin operation already in progress')
+        runTestSynchronousMock
+          .mockResolvedValueOnce({ summary: { outcome: 'Passed' } })
+          .mockRejectedValueOnce(syncError)
+        const asyncRow = timedRow('A', 'm1', 1)
+        runTestAsynchronousMock.mockResolvedValue({
+          summary: { outcome: 'Passed' },
+          tests: [asyncRow],
+        })
+
+        // Act
+        const result = await fallbackSut.runTestMethods(
+          new Set<TestMethodId>(['A.m1', 'B.m2'])
+        )
+
+        // Assert
+        expect(runTestAsynchronousMock).toHaveBeenCalledExactlyOnceWith(
+          {
+            tests: [
+              { classId: 'A', testMethods: ['m1'] },
+              { classId: 'B', testMethods: ['m2'] },
+            ],
+            testLevel: TestLevel.RunSpecifiedTests,
+            skipCodeCoverage: true,
+            maxFailedTests: 0,
+          },
+          false
+        )
+        expect(result).toEqual({
+          outcome: 'Passed',
+          tests: [mappedTest(asyncRow)],
+        })
+        expect(onSyncFallback).toHaveBeenCalledExactlyOnceWith(syncError)
+      })
+
+      it('Given the synchronous transport was found permanently unavailable, When running a short multi-class set, Then no synchronous call is attempted', async () => {
+        // Arrange — the capability gap is latched by an earlier single-class run
+        await timeBaseline(sut, [
+          timedRow('A', 'm1', 1),
+          timedRow('B', 'm2', 1),
+        ])
+        runTestSynchronousMock.mockRejectedValueOnce(
+          Object.assign(new Error('insufficient access'), {
+            errorCode: 'INSUFFICIENT_ACCESS',
+          })
+        )
+        runTestAsynchronousMock.mockResolvedValue({
+          summary: { outcome: 'Passed' },
+        })
+        await sut.runTestMethods(new Set<TestMethodId>(['A.m1']))
+        runTestSynchronousMock.mockClear()
+        runTestAsynchronousMock.mockClear()
+
+        // Act
+        await sut.runTestMethods(new Set<TestMethodId>(['A.m1', 'B.m2']))
+
+        // Assert
+        expect(runTestSynchronousMock).not.toHaveBeenCalled()
+        expect(runTestAsynchronousMock).toHaveBeenCalledOnce()
+      })
+
+      it('Given a class-by-class run that hits a permanent capability gap, When a later single-class run starts, Then it goes straight to the asynchronous transport', async () => {
+        // Arrange
+        await timeBaseline(sut, [
+          timedRow('A', 'm1', 1),
+          timedRow('B', 'm2', 1),
+        ])
+        runTestSynchronousMock.mockRejectedValueOnce(
+          Object.assign(new Error('insufficient access'), {
+            errorCode: 'INSUFFICIENT_ACCESS',
+          })
+        )
+        runTestAsynchronousMock.mockResolvedValue({
+          summary: { outcome: 'Passed' },
+        })
+        await sut.runTestMethods(new Set<TestMethodId>(['A.m1', 'B.m2']))
+        runTestSynchronousMock.mockClear()
+
+        // Act
+        await sut.runTestMethods(new Set<TestMethodId>(['A.m1']))
+
+        // Assert
         expect(runTestSynchronousMock).not.toHaveBeenCalled()
       })
     })
