@@ -46,8 +46,9 @@ export const testMethodOf = (id: TestMethodId): string =>
   id.split(SEPARATOR)[METHOD_SEGMENT]
 
 /**
- * Fold qualified ids back into the per-class shape the Apex test API expects,
- * preserving first-seen class and method order.
+ * Group qualified ids per declaring class, preserving first-seen class and
+ * method order. Each group carries the class Id (the run's identity); the
+ * runner turns it into the wire address.
  */
 export const toTestItems = (
   ids: Iterable<TestMethodId>

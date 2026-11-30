@@ -76,9 +76,10 @@ export class OrgMutationTestBed implements MutationTestBed {
     mutatedBody: string,
     tests: ReadonlySet<TestMethodId>
   ): Promise<MutantVerdict> {
+    const { original, resolutions } = this.requirePrepared()
     try {
       await this.deployer.deploy({
-        ...this.requirePrepared().original,
+        ...original,
         Body: mutatedBody,
       })
     } catch (error: unknown) {
@@ -92,7 +93,10 @@ export class OrgMutationTestBed implements MutationTestBed {
       }
       throw error
     }
-    return { kind: 'executed', result: await this.runner.runTestMethods(tests) }
+    return {
+      kind: 'executed',
+      result: await this.runner.runTestMethods(tests, resolutions),
+    }
   }
 
   public async restore(policy: RestorePolicy): Promise<void> {
