@@ -1,4 +1,4 @@
-import { bench, describe } from 'vitest'
+import { describe, test } from 'vitest'
 import { MutantGenerator } from '../../src/service/mutantGenerator.js'
 import { TypeDiscoverer } from '../../src/service/typeDiscoverer.js'
 import { keyEchoingMessages } from '../utils/testUtil.js'
@@ -15,13 +15,17 @@ for (const size of sizes) {
   const generator = new MutantGenerator(keyEchoingMessages())
 
   describe(`pipeline-${size}`, () => {
-    bench(`pipeline-${size}-compute-mutations`, () => {
-      generator.compute(classContent, coveredLines)
+    test(`pipeline-${size}-compute-mutations`, async ({ bench }) => {
+      await bench(`pipeline-${size}-compute-mutations`, () => {
+        generator.compute(classContent, coveredLines)
+      }).run()
     })
 
-    bench(`pipeline-${size}-type-discovery`, async () => {
-      const discoverer = new TypeDiscoverer()
-      await discoverer.analyze(classContent)
+    test(`pipeline-${size}-type-discovery`, async ({ bench }) => {
+      await bench(`pipeline-${size}-type-discovery`, async () => {
+        const discoverer = new TypeDiscoverer()
+        await discoverer.analyze(classContent)
+      }).run()
     })
   })
 }
@@ -35,9 +39,11 @@ describe('pipeline-mutation-apply', () => {
     coveredLines
   )
 
-  bench('pipeline-apply-all-mutations', () => {
-    for (const mutation of mutations) {
-      generator.mutate(mutation, tokenStream)
-    }
+  test('pipeline-apply-all-mutations', async ({ bench }) => {
+    await bench('pipeline-apply-all-mutations', () => {
+      for (const mutation of mutations) {
+        generator.mutate(mutation, tokenStream)
+      }
+    }).run()
   })
 })
