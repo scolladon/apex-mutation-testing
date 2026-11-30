@@ -24,6 +24,22 @@ sf apex mutation flow run -f <FlowApiName> -t <FlowTest> -o <Sandbox> --lines 40
 
 ---
 
+## Doctrine — Never Against Production
+
+A mutation testing run never targets a production org. A mutant is not a simulation: it replaces the class under test in the org — or becomes the Active version of the Flow — and it is the code that org runs, for every user and every integration, until its tests have run and the original is put back. A run that is interrupted leaves it there. So the rule is enforced by the engine, not left to the documentation:
+
+- **One guard, both commands.** `readAllowedOrganization` (`src/adapter/org/orgEngine.ts`) is the first org round-trip of `createOrgEngine` and of `createOrgFlowEngine`. It reads `IsSandbox`, `OrganizationType` and `NamespacePrefix` from `Organization` and raises `ProductionOrgError` (`src/port/organizationErrors.ts`) unless the org is a sandbox — a scratch org is one — or a Developer Edition org, which a Trailhead playground is. Each command renders it through its own bundle (`error.productionOrg`).
+- **An allow-list, not a deny-list.** Nothing tries to recognize production. An org is admitted for what it positively reports: `IsSandbox` exactly `true`, or an edition spelled exactly `Developer Edition`. An org that reports nothing is refused.
+- **Before any port exists.** The engine is not built for a refused org, so no code path can reach a write: the command gets no test bed, no source, no schema. Dry runs are refused too — the Apex dry run deploys the class back to check that it compiles, and a dry run has no use on production that a sandbox does not serve.
+- **Fails closed.** A read that fails proves nothing about the org, so its rejection ends the run as it is.
+- **No bypass.** No flag, no environment variable, no config key.
+
+The local aer server reports itself as a Developer Edition org (checked with aer v1.6.28), so it is admitted like any other.
+
+The guard costs the Apex command no extra round-trip: its engine already began by reading the org namespace, and the same query now returns what the org is as well — 0.14 s at the median on a scratch org and 0.24 s on a Developer Edition org (0.1 to 0.45 s over six runs). What changed is that this read can no longer fail quietly: it used to degrade to "no namespace", and it now ends the run.
+
+---
+
 ## Architecture Layers
 
 ```text
@@ -69,9 +85,10 @@ sf apex mutation flow run -f <FlowApiName> -t <FlowTest> -o <Sandbox> --lines 40
 │                           Baseline · RestorePolicy          │
 ├──────────────────────────────────────────────────────────┤
 │           Infrastructure Layer — src/adapter/org/          │
-│   orgEngine.ts (createOrgEngine) reads the org's own       │
-│   namespace once, builds the port implementations below,  │
-│   and hands them to the caller as one EngineBundle:        │
+│   orgEngine.ts (createOrgEngine) reads what the org is     │
+│   (never production — see Doctrine) and its namespace,    │
+│   once, then builds the port implementations below and    │
+│   hands them to the caller as one EngineBundle:            │
 │                                                            │
 │     OrgApexSourceProvider    implements ApexSourceProvider │
 │     OrgMutationTestBed       implements MutationTestBed    │
@@ -128,6 +145,15 @@ has to answer — how a value becomes query text — and is described under
 
 ```text
 sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
+│
+├─ 0. ENGINE
+│     createOrgEngine(ctx)
+│       reads Organization once: not IsSandbox = true and not
+│       OrganizationType = 'Developer Edition'
+│         → ProductionOrgError (an allow-list with no bypass;
+│           dry runs included; a failed read fails closed —
+│           see Doctrine)
+│       the same read gives the org namespace
 │
 ├─ 1. RESOLVE CONFIGURATION
 │     ConfigReader.resolve(cliFlags)
@@ -527,8 +553,9 @@ with zero outbound imports beyond sibling ports and `Connection`'s type (ADR 084
 cross-cutting notices) and `EngineBundle` (`{ source, schema, testBed }`) — but declares no
 implementation itself.
 
-`src/adapter/org/orgEngine.ts` exposes `createOrgEngine(ctx)`, which builds the three
-implementations over one shared `ApexClassRepository` and returns them as a single
+`src/adapter/org/orgEngine.ts` exposes `createOrgEngine(ctx)`, which first checks that the
+org may be targeted at all (see [Doctrine](#doctrine--never-against-production)), then builds
+the three implementations over one shared `ApexClassRepository` and returns them as a single
 `EngineBundle`. `run.ts` calls it once, before constructing `MutationTestingService`, so the
 service only ever sees the three ports through `EngineBundle` — it holds no adapter import of
 its own.
@@ -791,7 +818,8 @@ implementations `src/service/` and `src/commands/` actually depend on —
 `ApexTestRunner`, and `ApexSettingsRepository` — and hands both, plus
 `OrgSObjectSchemaProvider`, to the rest of the codebase as one `EngineBundle` (see
 [Execution Ports](#execution-ports)). `OrganizationRepository` is read directly by
-`orgEngine.ts` itself, once per run before the bundle is built — not wrapped by either
+`orgEngine.ts` itself, once per run and before anything is built: the read is the production
+guard, and its answer carries the org namespace — not wrapped by either
 provider, since both `OrgApexSourceProvider` and `OrgSObjectSchemaProvider` need the same
 org-namespace value.
 
@@ -802,7 +830,7 @@ org-namespace value.
 | `ApexSettingsRepository` | Tooling API | Reads `IsAggregateCodeCoverageOnlyEnabled` to select the coverage strategy |
 | `ApexTestSuiteRepository` | Tooling API | Resolves ApexTestSuite names to member Apex test class names |
 | `EntityDefinitionRepository` | Tooling API | Resolves a `CustomObject` dependency row's developer name to its true `QualifiedApiName`, chunked at 200 names, `mapLimit`-bounded at 25 |
-| `OrganizationRepository` | REST API (plain query) | Reads `Organization.NamespacePrefix` once per run — the org's own namespace, threaded to every bare-alias decision |
+| `OrganizationRepository` | REST API (plain query) | Reads `Organization` once per run: what the org is (`IsSandbox`, `OrganizationType`) for the production guard, and its `NamespacePrefix` — the org's own namespace, threaded to every bare-alias decision |
 
 The seventh pre-port collaborator, SObject describe, has no repository behind it anymore:
 `OrgSObjectSchemaProvider` (`src/adapter/org/orgSObjectSchemaProvider.ts` — the renamed
@@ -1377,8 +1405,9 @@ sf apex mutation flow run -f Account_After -o MySandbox
 ├─ 1. ENGINE            createOrgFlowEngine(ctx)
 │                         API version < 66.0  → FlowApiVersionTooLowError
 │                         not IsSandbox = true, not OrganizationType = 'Developer Edition'
-│                           → ProductionOrgError (an allow-list with no bypass;
-│                           dry runs included; a failed check fails closed)
+│                           → ProductionOrgError (the guard both commands share — see
+│                           Doctrine: an allow-list with no bypass; dry runs included;
+│                           a failed check fails closed)
 │                         NamespacePrefix set → FlowNamespacedOrgError
 ├─ 2. READ              FlowSourceProvider.readFlow(apiName, testNames?)
 │                         -t given: names normalised (FlowTesting.<flow>.<t>, <flow>.<t>, <t>),

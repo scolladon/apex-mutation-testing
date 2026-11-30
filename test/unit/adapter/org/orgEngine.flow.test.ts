@@ -14,8 +14,8 @@ import type { EngineContext } from '../../../../src/port/executionEngine.js'
 import {
   FlowApiVersionTooLowError,
   FlowNamespacedOrgError,
-  ProductionOrgError,
 } from '../../../../src/port/flowErrors.js'
+import { ProductionOrgError } from '../../../../src/port/organizationErrors.js'
 
 vi.mock('../../../../src/adapter/org/apexTestRunner.js')
 vi.mock('../../../../src/adapter/org/flowMetadataRepository.js')

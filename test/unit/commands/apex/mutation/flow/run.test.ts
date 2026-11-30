@@ -33,9 +33,9 @@ import {
   FlowVersionGuardError,
   FlowVersionLimitError,
   NoFlowTestsError,
-  ProductionOrgError,
   UnsupportedFlowVersionStateError,
 } from '../../../../../../src/port/flowErrors.js'
+import { ProductionOrgError } from '../../../../../../src/port/organizationErrors.js'
 import { FlowHTMLReporter } from '../../../../../../src/reporter/FlowHTMLReporter.js'
 
 vi.mock('@salesforce/sf-plugins-core', () => {

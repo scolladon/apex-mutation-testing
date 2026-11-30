@@ -26,17 +26,11 @@ import {
   FlowVersionGuardError,
   FlowVersionLimitError,
   NoFlowTestsError,
-  ProductionOrgError,
   UnsupportedFlowVersionStateError,
 } from '../../../src/port/flowErrors.js'
 
 describe('flowErrors', () => {
   it.each<[Error, string, string]>([
-    [
-      new ProductionOrgError(),
-      'ProductionOrgError',
-      'Flow mutation testing only runs against a sandbox, scratch or Developer Edition org',
-    ],
     [
       new FlowApiVersionTooLowError('65.0', '66.0'),
       'FlowApiVersionTooLowError',

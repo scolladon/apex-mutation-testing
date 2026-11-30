@@ -1,9 +1,5 @@
 import { Connection } from '@salesforce/core'
 
-interface OrganizationRow {
-  NamespacePrefix: string | null
-}
-
 interface OrganizationKindRow {
   IsSandbox: boolean
   OrganizationType: string | null
@@ -23,18 +19,8 @@ export class OrganizationRepository {
   constructor(private readonly connection: Connection) {}
 
   // Organization is a singleton object: exactly one row always exists. A
-  // plain (non-Tooling) query is enough — namespacedness is org metadata,
-  // not a Tooling API concern.
-  public async readNamespacePrefix(): Promise<string | null> {
-    const result = await this.connection.query<OrganizationRow>(
-      'SELECT NamespacePrefix FROM Organization'
-    )
-    // `||`, not `??`: the org can report the "no namespace" case as either
-    // `null` or `''`, and both must normalise the same way — isOwnNamespace's
-    // folding treats them alike, so the earliest read must too.
-    return result.records[0]?.NamespacePrefix || null
-  }
-
+  // plain (non-Tooling) query is enough — what the org is, and its
+  // namespace, are org metadata, not a Tooling API concern.
   // Fails closed: only an explicit `true` from the org counts as a sandbox,
   // and a missing edition is null, never a guess.
   public async readOrganizationKind(): Promise<OrganizationKind> {
@@ -46,7 +32,9 @@ export class OrganizationRepository {
       isSandbox: row?.IsSandbox === true,
       organizationType:
         typeof row?.OrganizationType === 'string' ? row.OrganizationType : null,
-      // `||`, as readNamespacePrefix: '' and null both mean no namespace.
+      // `||`, not `??`: the org can report the "no namespace" case as either
+      // `null` or `''`, and both must normalise the same way — isOwnNamespace's
+      // folding treats them alike, so the earliest read must too.
       namespacePrefix: row?.NamespacePrefix || null,
     }
   }
