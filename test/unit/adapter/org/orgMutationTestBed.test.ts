@@ -203,6 +203,81 @@ describe('OrgMutationTestBed', () => {
         'plain string compile failure'
       )
     })
+
+    it('Given a compile deploy still in flight, When prepare runs, Then the coverage setting is already being read', async () => {
+      // Arrange
+      let settleDeploy: (value: unknown) => void = () => undefined
+      repository.update.mockReturnValue(
+        new Promise(resolve => {
+          settleDeploy = resolve
+        })
+      )
+      const { hooks } = recordingHooks()
+
+      // Act
+      const preparing = sut.prepare(mockOriginal, ['TestClassTest'], hooks)
+      await Promise.resolve()
+
+      // Assert
+      expect(settings.isAggregateCoverageOnly).toHaveBeenCalledOnce()
+      expect(hooks.onVerified).not.toHaveBeenCalled()
+      settleDeploy({})
+      await preparing
+    })
+
+    it('Given both the compile deploy and the coverage setting read reject, When prepare runs, Then the compile failure is the one reported and the setting read is not left unhandled', async () => {
+      // Arrange — the setting read is never awaited on this path; left
+      // without a handler it would surface as a Node `unhandledRejection`,
+      // which only a process-wide listener can see — and only for a promise
+      // nobody else observes: a vi.fn follows the promise it returns, which
+      // is a handler of its own, so the setting read is a plain function here.
+      const unhandled: unknown[] = []
+      const onUnhandledRejection = (reason: unknown): void => {
+        unhandled.push(reason)
+      }
+      process.on('unhandledRejection', onUnhandledRejection)
+      const reason = new Error('compile boom')
+      repository.update.mockRejectedValue(reason)
+      const failingSettingsSut = new OrgMutationTestBed(
+        repository as unknown as ApexClassRepository,
+        runner as unknown as ApexTestRunner,
+        {
+          isAggregateCoverageOnly: () =>
+            Promise.reject(new Error('settings boom')),
+        } as unknown as ApexSettingsRepository
+      )
+      const { hooks } = recordingHooks()
+
+      try {
+        // Act
+        const caught = await failingSettingsSut
+          .prepare(mockOriginal, ['TestClassTest'], hooks)
+          .catch((error: unknown) => error)
+        await new Promise(resolve => setImmediate(resolve))
+
+        // Assert
+        expect(caught).toBeInstanceOf(CompilationCheckFailedError)
+        expect((caught as CompilationCheckFailedError).reason).toBe(reason)
+        expect(unhandled).toEqual([])
+      } finally {
+        process.off('unhandledRejection', onUnhandledRejection)
+      }
+    })
+
+    it('Given a compiling class and a coverage setting read that rejects, When prepare runs, Then that rejection propagates once the compile check is announced done', async () => {
+      // Arrange
+      settings.isAggregateCoverageOnly.mockRejectedValue(
+        new Error('settings boom')
+      )
+      const { hooks, calls } = recordingHooks()
+
+      // Act & Assert
+      await expect(
+        sut.prepare(mockOriginal, ['TestClassTest'], hooks)
+      ).rejects.toThrow('settings boom')
+      expect(calls).toEqual(['onVerifying', 'onVerified'])
+      expect(runner.getTestMethodsPerLines).not.toHaveBeenCalled()
+    })
   })
 
   describe('evaluate', () => {

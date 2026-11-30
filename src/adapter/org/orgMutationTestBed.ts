@@ -36,6 +36,12 @@ export class OrgMutationTestBed implements MutationTestBed {
   ): Promise<Baseline> {
     this.original = original
     hooks.onVerifying()
+    // Independent of the compile check, so it is read while that deploy runs
+    // instead of adding a round-trip after it. Awaited below, where its
+    // rejection propagates; the handler here only keeps that rejection from
+    // being reported unhandled when the deploy fails first and wins.
+    const aggregateCoverageOnly = this.settings.isAggregateCoverageOnly()
+    aggregateCoverageOnly.catch(() => undefined)
     let applyMs: number
     try {
       applyMs = (await timeExecution(() => this.repository.update(original)))
@@ -47,7 +53,7 @@ export class OrgMutationTestBed implements MutationTestBed {
     }
     hooks.onVerified()
 
-    const strategy = (await this.settings.isAggregateCoverageOnly())
+    const strategy = (await aggregateCoverageOnly)
       ? new AggregateCoverageStrategy(original.Id)
       : new PerTestCoverageStrategy(original.Id)
 

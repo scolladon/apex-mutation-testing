@@ -71,67 +71,6 @@ describe('ApexClassRepository', () => {
     vi.clearAllMocks()
   })
 
-  describe('when reading ApexClass candidates', () => {
-    it('then issues one find call with only the Name filter and the NamespacePrefix/ManageableState projection', async () => {
-      // Arrange
-      const rows = [
-        { NamespacePrefix: 'namespaced', ManageableState: 'deprecated' },
-      ]
-      findMock.mockResolvedValueOnce(rows)
-
-      // Act
-      const result = await sut.readCandidates('Mutation')
-
-      // Assert
-      expect(result).toEqual(rows)
-      expect(sobjectMock).toHaveBeenCalledWith('ApexClass')
-      expect(findArgsMock).toHaveBeenCalledTimes(1)
-      const [conditions, fields] = findArgsMock.mock.calls[0]
-      // Namespace and manageable state are classified in memory, never
-      // filtered on here: either predicate would collapse a managed class
-      // and a genuinely absent class into the same zero-row result, which
-      // is the exact defect a discriminated verdict exists to fix.
-      expect(conditions).toEqual({ Name: 'Mutation' })
-      expect(conditions).not.toHaveProperty('NamespacePrefix')
-      expect(fields).toEqual(['NamespacePrefix', 'ManageableState'])
-    })
-
-    it.each(["Mutation' OR Name != '", 'Mutation\\'])(
-      'Given a name carrying a quote or backslash (%j), When reading ApexClass candidates, Then it refuses to build the predicate',
-      async hostileName => {
-        // Arrange — jsforce's literal builder escapes quotes but leaves
-        // backslashes raw, so a name it accepts can still close its own
-        // literal and run on into the WHERE clause. ConfigReader rejects
-        // both characters upstream; this asserts the sink no longer depends
-        // on that being true.
-
-        // Act
-        const act = sut.readCandidates(hostileName)
-
-        // Assert
-        await expect(act).rejects.toBeInstanceOf(Error)
-        await expect(act).rejects.toThrow(/does not escape it/)
-        expect(findArgsMock).not.toHaveBeenCalled()
-      }
-    )
-
-    it.each([undefined, ''])(
-      'Given a falsy name (%j), When reading ApexClass candidates, Then it resolves empty without issuing an unfiltered find',
-      async falsyName => {
-        // Arrange — jsforce drops a predicate whose value is undefined,
-        // which would otherwise turn this into an unfiltered org-wide
-        // ApexClass read.
-
-        // Act
-        const result = await sut.readCandidates(falsyName as unknown as string)
-
-        // Assert
-        expect(result).toEqual([])
-        expect(findArgsMock).not.toHaveBeenCalled()
-      }
-    )
-  })
-
   describe('when reading ApexClass body candidates', () => {
     it('then issues one find call with only the Name filter and the Id/Body/NamespacePrefix/ManageableState projection', async () => {
       // Arrange
@@ -153,6 +92,10 @@ describe('ApexClassRepository', () => {
       expect(sobjectMock).toHaveBeenCalledWith('ApexClass')
       expect(findArgsMock).toHaveBeenCalledTimes(1)
       const [conditions, fields] = findArgsMock.mock.calls[0]
+      // Namespace and manageable state are classified in memory, never
+      // filtered on here: either predicate would collapse a managed class
+      // and a genuinely absent class into the same zero-row result, which
+      // is the exact defect a discriminated verdict exists to fix.
       expect(conditions).toEqual({ Name: 'Mutation' })
       expect(conditions).not.toHaveProperty('NamespacePrefix')
       expect(fields).toEqual([
@@ -162,6 +105,25 @@ describe('ApexClassRepository', () => {
         'ManageableState',
       ])
     })
+
+    it.each(["Mutation' OR Name != '", 'Mutation\\'])(
+      'Given a name carrying a quote or backslash (%j), When reading ApexClass body candidates, Then it refuses to build the predicate',
+      async hostileName => {
+        // Arrange — jsforce's literal builder escapes quotes but leaves
+        // backslashes raw, so a name it accepts can still close its own
+        // literal and run on into the WHERE clause. ConfigReader rejects
+        // both characters upstream; this asserts the sink no longer depends
+        // on that being true.
+
+        // Act
+        const act = sut.readBodyCandidates(hostileName)
+
+        // Assert
+        await expect(act).rejects.toBeInstanceOf(Error)
+        await expect(act).rejects.toThrow(/does not escape it/)
+        expect(findArgsMock).not.toHaveBeenCalled()
+      }
+    )
 
     it.each([undefined, ''])(
       'Given a falsy name (%j), When reading ApexClass body candidates, Then it resolves empty without issuing an unfiltered find',

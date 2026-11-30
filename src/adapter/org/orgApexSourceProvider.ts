@@ -27,7 +27,10 @@ import {
   isMutableApexClass,
   selectMutableClass,
 } from './apexClassMutability.js'
-import type { ApexClassRepository } from './apexClassRepository.js'
+import type {
+  ApexClassBodyCandidate,
+  ApexClassRepository,
+} from './apexClassRepository.js'
 import type { ApexTestSuiteRepository } from './apexTestSuiteRepository.js'
 import type {
   EntityDefinitionRepository,
@@ -107,6 +110,15 @@ const toError = (value: unknown): Error =>
   value instanceof Error ? value : new Error(String(value))
 
 export class OrgApexSourceProvider implements ApexSourceProvider {
+  // The rows of each class this run has asked about, by bare name. A run
+  // assesses its target class and then reads it: both classify the same rows,
+  // so they share one query instead of paying a second round-trip that could
+  // only disagree with the first.
+  private readonly candidatesByName = new Map<
+    string,
+    Promise<ApexClassBodyCandidate[]>
+  >()
+
   constructor(
     private readonly repository: ApexClassRepository,
     private readonly suiteRepository: ApexTestSuiteRepository,
@@ -114,6 +126,16 @@ export class OrgApexSourceProvider implements ApexSourceProvider {
     private readonly notify: EngineNotify,
     private readonly orgNamespace: string | null
   ) {}
+
+  private readCandidates(bareName: string): Promise<ApexClassBodyCandidate[]> {
+    const known = this.candidatesByName.get(bareName)
+    if (known) {
+      return known
+    }
+    const reading = this.repository.readBodyCandidates(bareName)
+    this.candidatesByName.set(bareName, reading)
+    return reading
+  }
 
   // The qualifier narrows the candidate set BEFORE the tie-break runs; it
   // never becomes a new verdict kind and never reaches a downstream join.
@@ -134,10 +156,7 @@ export class OrgApexSourceProvider implements ApexSourceProvider {
 
   public async assessTargetClass(name: string): Promise<TargetClassVerdict> {
     const ref = splitApexClassName(name)
-    const selection = this.select(
-      await this.repository.readCandidates(ref.name),
-      ref
-    )
+    const selection = this.select(await this.readCandidates(ref.name), ref)
     switch (selection.kind) {
       case 'mutable':
         return { kind: 'mutable' }
@@ -168,15 +187,12 @@ export class OrgApexSourceProvider implements ApexSourceProvider {
 
   // Rejects with the same typed errors apexClassValidator.ts throws for the
   // identical conditions, rather than a raw Error naming its internal
-  // verdict kind: assessTargetClass and readClass are two separate org
-  // round-trips classifying the same rows, so a check-then-use race between them
-  // must surface through the one curated, already-handled error vocabulary.
+  // verdict kind: nothing obliges a caller to assess a class before reading
+  // it, so a class read first must fail through the one curated,
+  // already-handled error vocabulary.
   public async readClass(name: string): Promise<ApexClass> {
     const ref = splitApexClassName(name)
-    const selection = this.select(
-      await this.repository.readBodyCandidates(ref.name),
-      ref
-    )
+    const selection = this.select(await this.readCandidates(ref.name), ref)
     switch (selection.kind) {
       case 'mutable':
         return selection.candidate

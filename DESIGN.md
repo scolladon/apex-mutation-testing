@@ -221,10 +221,11 @@ sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │
 ├─ 4. FETCH SOURCE
 │     engine.source.readClass(MyClass) → { Id, Body }
-│       (OrgApexSourceProvider → ApexClassRepository.readBodyCandidates,
-│        re-run through the same mutable-candidate selection as step 3 —
-│        a check-then-use race between the two org round-trips surfaces through
-│        the same typed error vocabulary, not a raw internal-verdict Error)
+│       (OrgApexSourceProvider reuses the rows step 3 already read through
+│        ApexClassRepository.readBodyCandidates — one query per class per
+│        run — and runs them through the same mutable-candidate selection;
+│        a class read without having been assessed fails through the same
+│        typed error vocabulary, not a raw internal-verdict Error)
 │
 ├─ 5. DISCOVER DEPENDENCIES
 │     engine.source.listDependencies(apexClass)
@@ -293,7 +294,8 @@ sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │     8. Baseline test run
 │       selects the coverage strategy up front, inside the bed —
 │         ApexSettingsRepository.isAggregateCoverageOnly()
-│         (Tooling API: ApexSettings.IsAggregateCodeCoverageOnlyEnabled)
+│         (Tooling API: ApexSettings.IsAggregateCodeCoverageOnlyEnabled),
+│         read while the compile-check deploy of step 7 runs, not after it
 │         → knowledge, not inference: picks PerTestCoverageStrategy
 │           or AggregateCoverageStrategy (see Strategy
 │           Pattern — Coverage Fidelity)
@@ -735,10 +737,13 @@ class AggregateCoverageStrategy implements CoverageStrategy // fidelity: 'aggreg
 `OrgMutationTestBed.prepare` (`src/adapter/org/orgMutationTestBed.ts`) queries
 `ApexSettingsRepository.isAggregateCoverageOnly()` (a Tooling API read of
 `ApexSettings.IsAggregateCodeCoverageOnlyEnabled`) and picks the strategy before running the
-baseline test:
+baseline test. The read is independent of the compile check, so it is issued alongside that
+deploy and awaited once the deploy is done — one round-trip less on the way to the baseline:
 
 ```typescript
-const strategy = (await this.settings.isAggregateCoverageOnly())
+const aggregateCoverageOnly = this.settings.isAggregateCoverageOnly()
+// … compile-check deploy …
+const strategy = (await aggregateCoverageOnly)
   ? new AggregateCoverageStrategy(original.Id)
   : new PerTestCoverageStrategy(original.Id)
 ```
@@ -1980,7 +1985,7 @@ The `"42"` row is the reason the check exists: the run mutates lines 4 and 2, re
 Every Apex class name — the `-c` class under mutation and every `-t` perimeter class — must
 match `/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)?$/` before any file or org I/O: an
 Apex identifier, optionally preceded by one namespace qualifier and a dot (`MyClass` or
-`MyNamespace.MyClass`). `ApexClassRepository.readCandidates` / `readBodyCandidates` /
+`MyNamespace.MyClass`). `ApexClassRepository.readBodyCandidates` /
 `readIdentities` reach the Tooling API through jsforce's `.find()`. Constraining the name
 to this grammar rejects a typo at the CLI boundary rather than as a puzzling zero-row org
 result, and covers every one of those call sites at once rather than one. A name that fits

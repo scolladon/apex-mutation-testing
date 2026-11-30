@@ -32,9 +32,8 @@ const MAX_CONCURRENT_IDENTITY_QUERIES = 25
 
 // A named projection is load-bearing here (RefMetadataComponentNamespace is
 // consumed downstream), and naming it also avoids the describe round-trip an
-// unprojected find resolves through — see readCandidates/readBodyCandidates
-// below for the other two queries this repository projects for the same
-// reason.
+// unprojected find resolves through — see readBodyCandidates below for the
+// other query this repository projects for the same reason.
 const DEPENDENCY_PROJECTION = [
   'Id',
   'RefMetadataComponentType',
@@ -42,7 +41,6 @@ const DEPENDENCY_PROJECTION = [
   'RefMetadataComponentNamespace',
 ]
 
-const CANDIDATE_PROJECTION = ['NamespacePrefix', 'ManageableState']
 const BODY_CANDIDATE_PROJECTION = [
   'Id',
   'Body',
@@ -116,30 +114,16 @@ export class ApexClassRepository {
     }
   }
 
+  // The candidate rows of one bare class name, across every namespace, with
+  // the fields a mutation run needs once a candidate is selected.
   // No namespace or ManageableState predicate: either filter would make a
   // managed class and a genuinely absent class both come back as zero rows,
   // collapsing the very distinction a discriminated verdict exists to
-  // preserve. Classification happens in memory, over every candidate row
-  // this bare name returns across every namespace.
-  // Guards the sink rather than trusting a caller's name to always be
-  // truthy: jsforce drops a predicate whose value is undefined, which would
-  // turn this into an unfiltered org-wide read — the first mutable row of
-  // the whole org, handed back as if it were the requested class.
-  public async readCandidates(name: string): Promise<ApexClassCandidate[]> {
-    if (!name) {
-      return []
-    }
-    return (await this.connection.tooling
-      .sobject('ApexClass')
-      .find({ Name: assertSoqlLiteralSafe(name) }, CANDIDATE_PROJECTION)
-      .execute()) as unknown as ApexClassCandidate[]
-  }
-
-  // Same candidate set as readCandidates, with the fields a mutation run
-  // needs once a candidate is actually selected. A managed row's Body reads
-  // back as the literal string "(hidden)", but that hazard cannot reach the
-  // parser here: the row count is bounded to one per namespace and an
-  // `installed` row is excluded by state before any body is used.
+  // preserve. Classification happens in memory, over every row returned.
+  // A managed row's Body reads back as the literal string "(hidden)", but
+  // that hazard cannot reach the parser here: the row count is bounded to one
+  // per namespace and an `installed` row is excluded by state before any body
+  // is used.
   // Guards the sink rather than trusting a caller's name to always be
   // truthy: jsforce drops a predicate whose value is undefined, which would
   // turn this into an unfiltered org-wide read — the first mutable row of
@@ -157,7 +141,7 @@ export class ApexClassRepository {
       .execute()) as unknown as ApexClassBodyCandidate[]
   }
 
-  // No namespace pin here, matching readCandidates/readBodyCandidates above,
+  // No namespace pin here, matching readBodyCandidates above,
   // and no `ManageableState` predicate either: either filter would make a
   // managed class and a nonexistent class both come back as zero rows,
   // destroying the not-found / not-accessible distinction this query exists

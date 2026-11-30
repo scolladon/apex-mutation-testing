@@ -19,7 +19,6 @@ const ORG_NAMESPACE = 'namespaced'
 
 describe('OrgApexSourceProvider', () => {
   let sut: OrgApexSourceProvider
-  let readCandidatesMock: ReturnType<typeof vi.fn>
   let readBodyCandidatesMock: ReturnType<typeof vi.fn>
   let readIdentitiesMock: ReturnType<typeof vi.fn>
   let getApexClassDependenciesMock: ReturnType<typeof vi.fn>
@@ -30,7 +29,6 @@ describe('OrgApexSourceProvider', () => {
 
   beforeEach(() => {
     // Arrange
-    readCandidatesMock = vi.fn()
     readBodyCandidatesMock = vi.fn()
     readIdentitiesMock = vi.fn()
     getApexClassDependenciesMock = vi.fn()
@@ -40,7 +38,6 @@ describe('OrgApexSourceProvider', () => {
     notifyMock = vi.fn()
 
     const repository = {
-      readCandidates: readCandidatesMock,
       readBodyCandidates: readBodyCandidatesMock,
       readIdentities: readIdentitiesMock,
       getApexClassDependencies: getApexClassDependenciesMock,
@@ -65,7 +62,7 @@ describe('OrgApexSourceProvider', () => {
   describe('assessTargetClass', () => {
     it('Given a mutable own-source candidate, When assessTargetClass, Then resolves mutable', async () => {
       // Arrange
-      readCandidatesMock.mockResolvedValueOnce([
+      readBodyCandidatesMock.mockResolvedValueOnce([
         { NamespacePrefix: 'namespaced', ManageableState: 'deprecated' },
       ])
 
@@ -78,7 +75,7 @@ describe('OrgApexSourceProvider', () => {
 
     it('Given no candidate rows, When assessTargetClass, Then resolves not-found', async () => {
       // Arrange
-      readCandidatesMock.mockResolvedValueOnce([])
+      readBodyCandidatesMock.mockResolvedValueOnce([])
 
       // Act
       const result = await sut.assessTargetClass('Argument')
@@ -89,7 +86,7 @@ describe('OrgApexSourceProvider', () => {
 
     it('Given two non-mutable candidates, one with no reported state, When assessTargetClass, Then resolves not-mutable carrying every observed state', async () => {
       // Arrange
-      readCandidatesMock.mockResolvedValueOnce([
+      readBodyCandidatesMock.mockResolvedValueOnce([
         { NamespacePrefix: 'devedapp', ManageableState: 'installed' },
         { NamespacePrefix: 'acme', ManageableState: null },
       ])
@@ -106,7 +103,7 @@ describe('OrgApexSourceProvider', () => {
 
     it('Given three non-mutable candidates all reporting the same state, When assessTargetClass, Then resolves not-mutable with the state deduped to a single entry', async () => {
       // Arrange
-      readCandidatesMock.mockResolvedValueOnce([
+      readBodyCandidatesMock.mockResolvedValueOnce([
         { NamespacePrefix: 'devedapp', ManageableState: 'installed' },
         { NamespacePrefix: 'acme', ManageableState: 'installed' },
         { NamespacePrefix: 'mockery', ManageableState: 'installed' },
@@ -124,7 +121,7 @@ describe('OrgApexSourceProvider', () => {
 
     it('Given two mutable candidates in two foreign namespaces, When assessTargetClass, Then resolves ambiguous carrying both qualified spellings', async () => {
       // Arrange
-      readCandidatesMock.mockResolvedValueOnce([
+      readBodyCandidatesMock.mockResolvedValueOnce([
         { NamespacePrefix: 'mockery', ManageableState: 'installedEditable' },
         { NamespacePrefix: 'acme', ManageableState: 'installedEditable' },
       ])
@@ -141,7 +138,7 @@ describe('OrgApexSourceProvider', () => {
 
     it('Given a single own-namespace mutable candidate, When assessTargetClass, Then resolves mutable', async () => {
       // Arrange
-      readCandidatesMock.mockResolvedValueOnce([
+      readBodyCandidatesMock.mockResolvedValueOnce([
         { NamespacePrefix: 'namespaced', ManageableState: 'unmanaged' },
       ])
 
@@ -156,7 +153,7 @@ describe('OrgApexSourceProvider', () => {
       // Arrange — the own-namespace row carries the org's OWN namespace
       // explicitly (rather than null), so the pairing with the bare-query
       // test below genuinely turns on the own-namespace check.
-      readCandidatesMock.mockResolvedValueOnce([
+      readBodyCandidatesMock.mockResolvedValueOnce([
         {
           NamespacePrefix: ORG_NAMESPACE,
           ManageableState: 'installedEditable',
@@ -172,12 +169,12 @@ describe('OrgApexSourceProvider', () => {
       // Regression guard: querying by the full qualified spelling
       // ('mockery.Argument') would match zero org rows, since ApexClass.Name
       // never carries the namespace segment.
-      expect(readCandidatesMock).toHaveBeenCalledWith('Argument')
+      expect(readBodyCandidatesMock).toHaveBeenCalledWith('Argument')
     })
 
     it('Given the same rows queried bare, When assessTargetClass, Then the unique mutable own-namespace row resolves mutable', async () => {
       // Arrange
-      readCandidatesMock.mockResolvedValueOnce([
+      readBodyCandidatesMock.mockResolvedValueOnce([
         {
           NamespacePrefix: ORG_NAMESPACE,
           ManageableState: 'installedEditable',
@@ -194,7 +191,7 @@ describe('OrgApexSourceProvider', () => {
 
     it('Given a qualified request for a foreign namespace with no candidate, When assessTargetClass, Then resolves not-found rather than redirecting to a local class sharing the bare name', async () => {
       // Arrange
-      readCandidatesMock.mockResolvedValueOnce([
+      readBodyCandidatesMock.mockResolvedValueOnce([
         { NamespacePrefix: null, ManageableState: 'unmanaged' },
       ])
 
@@ -203,7 +200,7 @@ describe('OrgApexSourceProvider', () => {
 
       // Assert
       expect(result).toEqual({ kind: 'not-found' })
-      expect(readCandidatesMock).toHaveBeenCalledWith('Nope')
+      expect(readBodyCandidatesMock).toHaveBeenCalledWith('Nope')
     })
 
     // The write-perimeter defect this pins closed: in a plain org with an
@@ -211,7 +208,7 @@ describe('OrgApexSourceProvider', () => {
     // resolve into that package just because it is the only mutable row.
     it('Given a single mutable candidate in a foreign namespace, When assessTargetClass is queried bare, Then resolves unqualified naming the qualified spelling', async () => {
       // Arrange
-      readCandidatesMock.mockResolvedValueOnce([
+      readBodyCandidatesMock.mockResolvedValueOnce([
         { NamespacePrefix: 'mockery', ManageableState: 'installedEditable' },
       ])
 
@@ -228,7 +225,7 @@ describe('OrgApexSourceProvider', () => {
     it('Given the same single foreign mutable candidate, When assessTargetClass is queried already qualified with that namespace, Then resolves mutable through the own-namespace arm', async () => {
       // Arrange — the qualifier itself becomes the namespace the write
       // perimeter checks against, so the same row now matches the own arm.
-      readCandidatesMock.mockResolvedValueOnce([
+      readBodyCandidatesMock.mockResolvedValueOnce([
         { NamespacePrefix: 'mockery', ManageableState: 'installedEditable' },
       ])
 
@@ -237,6 +234,59 @@ describe('OrgApexSourceProvider', () => {
 
       // Assert
       expect(result).toEqual({ kind: 'mutable' })
+    })
+  })
+
+  describe('one read per target class', () => {
+    const candidate = {
+      Id: '01p000000TargetId',
+      Body: 'class Mutation {}',
+      NamespacePrefix: 'namespaced',
+      ManageableState: 'deprecated',
+    }
+
+    it('Given a class already assessed, When it is read, Then the rows are not queried a second time', async () => {
+      // Arrange
+      readBodyCandidatesMock.mockResolvedValue([candidate])
+      await sut.assessTargetClass('Mutation')
+
+      // Act
+      const result = await sut.readClass('Mutation')
+
+      // Assert
+      expect(result).toEqual(candidate)
+      expect(readBodyCandidatesMock).toHaveBeenCalledOnce()
+    })
+
+    it('Given a class assessed and read at the same time, When both settle, Then one query served both', async () => {
+      // Arrange
+      readBodyCandidatesMock.mockResolvedValue([candidate])
+
+      // Act
+      const [verdict, apexClass] = await Promise.all([
+        sut.assessTargetClass('Mutation'),
+        sut.readClass('Mutation'),
+      ])
+
+      // Assert
+      expect(verdict).toEqual({ kind: 'mutable' })
+      expect(apexClass).toEqual(candidate)
+      expect(readBodyCandidatesMock).toHaveBeenCalledOnce()
+    })
+
+    it('Given two different classes, When each is read, Then each is queried under its own name', async () => {
+      // Arrange
+      readBodyCandidatesMock.mockResolvedValue([candidate])
+
+      // Act
+      await sut.readClass('Mutation')
+      await sut.readClass('Other')
+
+      // Assert
+      expect(readBodyCandidatesMock.mock.calls).toEqual([
+        ['Mutation'],
+        ['Other'],
+      ])
     })
   })
 
@@ -1170,7 +1220,6 @@ describe('OrgApexSourceProvider', () => {
       // the own-namespace branch and duplicate the bare name instead of
       // returning it once.
       const repository = {
-        readCandidates: readCandidatesMock,
         readBodyCandidates: readBodyCandidatesMock,
         readIdentities: readIdentitiesMock,
         getApexClassDependencies: getApexClassDependenciesMock,
