@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796053800026,
+  "lastUpdate": 1796059799806,
   "repoUrl": "https://github.com/scolladon/apex-mutation-testing",
   "entries": {
     "Runtime Benchmark": [
@@ -2753,6 +2753,108 @@ window.BENCHMARK_DATA = {
             "name": "pipeline-apply-all-mutations",
             "value": 4,
             "range": "±2.71%",
+            "unit": "ops/sec"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "colladonsebastien@gmail.com",
+            "name": "Sebastien",
+            "username": "scolladon"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "799d3539b3dea278d57f61068b38bab921dec469",
+          "message": "perf: cut the org round trips a campaign makes (#171)",
+          "timestamp": "2026-11-30T18:27:42+01:00",
+          "tree_id": "6e0655fa44a36f1a8f616a4d3b2859263aaf399b",
+          "url": "https://github.com/scolladon/apex-mutation-testing/commit/799d3539b3dea278d57f61068b38bab921dec469"
+        },
+        "date": 1796059799514,
+        "tool": "customBiggerIsBetter",
+        "benches": [
+          {
+            "name": "antlr-lex-small",
+            "value": 10055,
+            "range": "±0.26%",
+            "unit": "ops/sec"
+          },
+          {
+            "name": "antlr-parse-small",
+            "value": 195,
+            "range": "±2.11%",
+            "unit": "ops/sec"
+          },
+          {
+            "name": "antlr-lex-medium",
+            "value": 2138,
+            "range": "±0.26%",
+            "unit": "ops/sec"
+          },
+          {
+            "name": "antlr-parse-medium",
+            "value": 38,
+            "range": "±0.85%",
+            "unit": "ops/sec"
+          },
+          {
+            "name": "antlr-lex-large",
+            "value": 663,
+            "range": "±0.61%",
+            "unit": "ops/sec"
+          },
+          {
+            "name": "antlr-parse-large",
+            "value": 13,
+            "range": "±1.88%",
+            "unit": "ops/sec"
+          },
+          {
+            "name": "pipeline-small-compute-mutations",
+            "value": 182,
+            "range": "±1.52%",
+            "unit": "ops/sec"
+          },
+          {
+            "name": "pipeline-small-type-discovery",
+            "value": 247,
+            "range": "±1.87%",
+            "unit": "ops/sec"
+          },
+          {
+            "name": "pipeline-medium-compute-mutations",
+            "value": 40,
+            "range": "±1.43%",
+            "unit": "ops/sec"
+          },
+          {
+            "name": "pipeline-medium-type-discovery",
+            "value": 52,
+            "range": "±1.73%",
+            "unit": "ops/sec"
+          },
+          {
+            "name": "pipeline-large-compute-mutations",
+            "value": 14,
+            "range": "±1.15%",
+            "unit": "ops/sec"
+          },
+          {
+            "name": "pipeline-large-type-discovery",
+            "value": 17,
+            "range": "±1.92%",
+            "unit": "ops/sec"
+          },
+          {
+            "name": "pipeline-apply-all-mutations",
+            "value": 4,
+            "range": "±0.66%",
             "unit": "ops/sec"
           }
         ]
