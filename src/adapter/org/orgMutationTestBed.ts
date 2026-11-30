@@ -12,14 +12,20 @@ import {
 } from '../../service/coverageStrategy.js'
 import { timeExecution } from '../../service/timeUtils.js'
 import type { ApexClass } from '../../type/ApexClass.js'
+import type { TestClassResolutions } from '../../type/TestClassResolution.js'
 import type { TestMethodId } from '../../type/TestMethodId.js'
 import type { ApexClassDeployer } from './apexClassDeployer.js'
 import { DeploymentFailedError } from './apexClassRepository.js'
 import { ApexSettingsRepository } from './apexSettingsRepository.js'
 import { ApexTestRunner } from './apexTestRunner.js'
 
+interface PreparedRun {
+  original: ApexClass
+  resolutions: TestClassResolutions
+}
+
 export class OrgMutationTestBed implements MutationTestBed {
-  private original: ApexClass | undefined
+  private prepared: PreparedRun | undefined
 
   constructor(
     private readonly runner: ApexTestRunner,
@@ -33,9 +39,10 @@ export class OrgMutationTestBed implements MutationTestBed {
   public async prepare(
     original: ApexClass,
     perimeter: string[],
+    resolutions: TestClassResolutions,
     hooks: PrepareHooks
   ): Promise<Baseline> {
-    this.original = original
+    this.prepared = { original, resolutions }
     hooks.onVerifying()
     // Independent of the compile check, so it is read while that deploy runs
     // instead of adding a round-trip after it. Awaited below, where its
@@ -71,7 +78,7 @@ export class OrgMutationTestBed implements MutationTestBed {
   ): Promise<MutantVerdict> {
     try {
       await this.deployer.deploy({
-        ...this.requireOriginal(),
+        ...this.requirePrepared().original,
         Body: mutatedBody,
       })
     } catch (error: unknown) {
@@ -89,15 +96,15 @@ export class OrgMutationTestBed implements MutationTestBed {
   }
 
   public async restore(policy: RestorePolicy): Promise<void> {
-    await this.deployer.deploy(this.requireOriginal(), policy)
+    await this.deployer.deploy(this.requirePrepared().original, policy)
   }
 
-  private requireOriginal(): ApexClass {
-    if (!this.original) {
+  private requirePrepared(): PreparedRun {
+    if (!this.prepared) {
       throw new Error(
         'OrgMutationTestBed: prepare() must run before evaluate() or restore()'
       )
     }
-    return this.original
+    return this.prepared
   }
 }

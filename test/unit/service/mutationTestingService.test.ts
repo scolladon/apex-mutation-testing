@@ -789,6 +789,7 @@ describe('MutationTestingService', () => {
         expect(bed.prepare).toHaveBeenCalledWith(
           expect.anything(),
           ['A', 'B'],
+          expect.anything(),
           expect.anything()
         )
       })
@@ -927,6 +928,7 @@ describe('MutationTestingService', () => {
         expect(prepareMock!).toHaveBeenLastCalledWith(
           mockApexClass,
           ['FooTest', 'BarTest', 'BazTest'],
+          expect.anything(),
           expect.anything()
         )
         expect(vi.mocked(formatDuration)).toHaveBeenCalledWith(11)
@@ -5782,6 +5784,20 @@ describe('MutationTestingService', () => {
 
       // Assert
       expect(result.testClassResolutions).toEqual([resolution])
+    })
+
+    it('Given a resolutions map, When processing, Then the test bed is prepared with that same map', async () => {
+      // Arrange
+      const resolutions = new Map([[TEST_CLASS_ID, resolution]])
+      const dryRunSut = buildDryRunSut(resolutions)
+
+      // Act
+      await dryRunSut.process()
+
+      // Assert
+      expect(vi.mocked(engine.testBed.prepare).mock.calls[0][2]).toBe(
+        resolutions
+      )
     })
   })
 })

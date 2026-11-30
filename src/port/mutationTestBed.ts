@@ -1,5 +1,6 @@
 import type { ApexClass } from '../type/ApexClass.js'
 import type { ApexTestRunResult } from '../type/ApexTestRunResult.js'
+import type { TestClassResolutions } from '../type/TestClassResolution.js'
 import type { TestMethodId } from '../type/TestMethodId.js'
 
 // Whether a restore deploy asks the org to run tests. Named rather than a
@@ -70,10 +71,12 @@ export class UnresolvedTestClassError extends Error {
 // obtained.
 export interface MutationTestBed {
   // prepare is a precondition of evaluate and restore: it is where the bed
-  // captures the original class handle and body.
+  // captures the original class handle and body, and the run's test class
+  // resolutions.
   prepare(
     original: ApexClass,
     perimeter: string[],
+    resolutions: TestClassResolutions,
     hooks: PrepareHooks
   ): Promise<Baseline>
   evaluate(

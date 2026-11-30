@@ -385,6 +385,7 @@ export class MutationTestingService {
       return await this.engine.testBed.prepare(
         apexClass,
         this.apexTestClassNames,
+        this.testClassResolutions,
         {
           onVerifying: () =>
             this.spinner.start(
