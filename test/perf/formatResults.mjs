@@ -1,20 +1,22 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 
 /**
- * Converts Vitest bench JSON output to benchmark-action/github-action-benchmark format.
+ * Converts the Vitest JSON report of a benchmark run to the
+ * benchmark-action/github-action-benchmark format.
  *
- * Vitest bench JSON structure (v3.x):
+ * Vitest JSON report structure (v5.x), benchmarks only:
  * {
- *   "files": [{
- *     "filepath": "test/perf/merge.bench.ts",
- *     "groups": [{
- *       "fullName": "test/perf/merge.bench.ts > merge-small",
+ *   "testResults": [{
+ *     "name": "test/perf/pipeline.bench.ts",
+ *     "assertionResults": [{
+ *       "title": "pipeline-small-compute-mutations",
  *       "benchmarks": [{
- *         "name": "merge-small-no-conflict",
- *         "hz": 1234.56,
- *         "mean": 1.304,
- *         "rme": 1.76,
- *         ...
+ *         "tasks": [{
+ *           "name": "pipeline-small-compute-mutations",
+ *           "period": 1.304,             // mean time of one iteration, ms
+ *           "latency": { "mean": 1.304, "rme": 1.76, ... },
+ *           "throughput": { "mean": 812.3, ... }
+ *         }]
  *       }]
  *     }]
  *   }]
@@ -30,31 +32,31 @@ import { readFileSync, writeFileSync } from 'node:fs'
 const inputPath = 'perf-raw.json'
 const runtimeOutputPath = 'perf-runtime.json'
 const memoryOutputPath = 'perf-memory.json'
+const MS_PER_SECOND = 1000
 
 const raw = JSON.parse(readFileSync(inputPath, 'utf-8'))
 
-const benchmarks = []
+const tasks = (raw.testResults || [])
+  .flatMap(file => file.assertionResults || [])
+  .flatMap(test => test.benchmarks || [])
+  .flatMap(benchmark => benchmark.tasks || [])
 
-for (const file of raw.files || []) {
-  for (const group of file.groups || []) {
-    for (const b of group.benchmarks || []) {
-      benchmarks.push(b)
-    }
-  }
-}
-
-const runtimeEntries = benchmarks.map(b => ({
-  name: b.name,
+// Operations per second are derived from the mean time of one iteration, as
+// they were before Vitest 5: its own throughput figure averages per-sample
+// rates, which reads higher for the same run and would show every benchmark
+// as faster against a baseline measured the old way.
+const runtimeEntries = tasks.map(task => ({
+  name: task.name,
   unit: 'ops/sec',
-  value: Math.round(b.hz),
-  range: `±${b.rme.toFixed(2)}%`,
+  value: Math.round(MS_PER_SECOND / task.period),
+  range: `±${task.latency.rme.toFixed(2)}%`,
 }))
 
-const memoryEntries = benchmarks.map(b => ({
-  name: b.name,
+const memoryEntries = tasks.map(task => ({
+  name: task.name,
   unit: 'ms',
-  value: Number(b.mean.toFixed(4)),
-  range: `±${b.rme.toFixed(2)}%`,
+  value: Number(task.latency.mean.toFixed(4)),
+  range: `±${task.latency.rme.toFixed(2)}%`,
 }))
 
 writeFileSync(runtimeOutputPath, JSON.stringify(runtimeEntries, null, 2))

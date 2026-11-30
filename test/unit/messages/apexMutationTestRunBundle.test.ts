@@ -154,6 +154,32 @@ describe('apex.mutation.test.run message bundle', () => {
     )
   })
 
+  it('Given a fallback reason, When info.compositeDeployFallback is rendered against the real bundle, Then the exact shipped sentence is produced', () => {
+    // Arrange
+    const reason = 'tooling resource not found'
+
+    // Act
+    const sut = messages.getMessage('info.compositeDeployFallback', [reason])
+
+    // Assert
+    expect(sut).toBe(
+      'Submitting a container deploy in a single request is unavailable (tooling resource not found). Submitting its records one request each instead.'
+    )
+  })
+
+  it('Given a fallback reason, When info.directCompileFallback is rendered against the real bundle, Then the exact shipped sentence is produced', () => {
+    // Arrange
+    const reason = 'ERROR_HTTP_404'
+
+    // Act
+    const sut = messages.getMessage('info.directCompileFallback', [reason])
+
+    // Assert
+    expect(sut).toBe(
+      'Direct compilation is unavailable (ERROR_HTTP_404). Deploying through a metadata container instead.'
+    )
+  })
+
   it('Given unresolved type names and a reason, When info.typeResolutionDegraded is rendered against the real bundle, Then the exact shipped sentence is produced', () => {
     // Arrange
     const names = 'Foo, Bar'

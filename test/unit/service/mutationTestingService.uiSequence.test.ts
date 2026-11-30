@@ -1,4 +1,5 @@
 import { Connection, Messages } from '@salesforce/core'
+import type { ApexClassDeployer } from '../../../src/adapter/org/apexClassDeployer.js'
 import {
   ApexClassRepository,
   DeploymentFailedError,
@@ -297,7 +298,14 @@ describe('MutationTestingService — golden UI-call sequence', () => {
         null
       ),
       schema: new OrgSObjectSchemaProvider(connection, vi.fn(), null),
-      testBed: new OrgMutationTestBed(repository, runner, settings),
+      // The sequence under test is the service's. Which route a deploy takes
+      // is the deployer's own concern, with its own suite, so every deploy
+      // here — the restore and its policy included — lands on the scripted
+      // repository update, with the very arguments it was given.
+      testBed: new OrgMutationTestBed(runner, settings, {
+        deploy: (...deploy: Parameters<ApexClassRepository['update']>) =>
+          repository.update(...deploy),
+      } as unknown as ApexClassDeployer),
     }
   }
 

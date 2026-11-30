@@ -146,7 +146,12 @@ has to answer — how a value becomes query text — and is described under
 ```text
 sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │
-├─ 0. ENGINE
+├─ 0. REPORT DIRECTORY, THEN ENGINE
+│     ApexMutationHTMLReporter.assertReportDirAllowed(--report-dir)
+│       → a directory outside the working directory, or a symlink
+│         leading out of it, is refused before the org is reached:
+│         the same check that guards the write, which used to run
+│         only once the whole campaign was over
 │     createOrgEngine(ctx)
 │       reads Organization once: not IsSandbox = true and not
 │       OrganizationType = 'Developer Edition'
@@ -221,10 +226,11 @@ sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │
 ├─ 4. FETCH SOURCE
 │     engine.source.readClass(MyClass) → { Id, Body }
-│       (OrgApexSourceProvider → ApexClassRepository.readBodyCandidates,
-│        re-run through the same mutable-candidate selection as step 3 —
-│        a check-then-use race between the two org round-trips surfaces through
-│        the same typed error vocabulary, not a raw internal-verdict Error)
+│       (OrgApexSourceProvider reuses the rows step 3 already read through
+│        ApexClassRepository.readBodyCandidates — one query per class per
+│        run — and runs them through the same mutable-candidate selection;
+│        a class read without having been assessed fails through the same
+│        typed error vocabulary, not a raw internal-verdict Error)
 │
 ├─ 5. DISCOVER DEPENDENCIES
 │     engine.source.listDependencies(apexClass)
@@ -272,7 +278,9 @@ sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │
 │     7. Compilability verification (target class only)
 │       Deploy main class back to org via
-│         ApexClassRepository.update(apexClass)
+│         ApexClassDeployer.deploy(apexClass) — the same route the
+│         mutants take (see Deployment Mechanism), so applyMs prices
+│         the loop that follows
 │         → wrapped in timeExecution() → applyMs
 │         → validates class compiles (catches broken deps)
 │         → on failure: throw CompilationCheckFailedError, which
@@ -293,7 +301,8 @@ sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │     8. Baseline test run
 │       selects the coverage strategy up front, inside the bed —
 │         ApexSettingsRepository.isAggregateCoverageOnly()
-│         (Tooling API: ApexSettings.IsAggregateCodeCoverageOnlyEnabled)
+│         (Tooling API: ApexSettings.IsAggregateCodeCoverageOnlyEnabled),
+│         read while the compile-check deploy of step 7 runs, not after it
 │         → knowledge, not inference: picks PerTestCoverageStrategy
 │           or AggregateCoverageStrategy (see Strategy
 │           Pattern — Coverage Fidelity)
@@ -402,10 +411,12 @@ sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │     │                                              │
 │     │ b-c. engine.testBed.evaluate(mutated, tests)  │
 │     │      (OrgMutationTestBed.evaluate)             │
-│     │    → deploy: try { MetadataContainer create +  │
-│     │           poll (exponential backoff, 5-min     │
-│     │           timeout → PollTimeoutError on exceed)│
-│     │      } finally { fire-and-forget               │
+│     │    → deploy: ApexClassDeployer.deploy —       │
+│     │      one direct compile call where the org    │
+│     │      allows it; otherwise try { container     │
+│     │      deploy + poll (exponential backoff,      │
+│     │      5-min timeout → PollTimeoutError)        │
+│     │      } finally { fire-and-forget              │
 │     │        deleteContainer(id) — non-blocking so N │
 │     │        mutants don't pay N extra round-trips }  │
 │     │    → a deploy failure is CAUGHT inside evaluate │
@@ -440,9 +451,11 @@ sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │
 ├─ 12. ROLLBACK
 │      engine.testBed.restore(policy)
-│      (OrgMutationTestBed.restore → ApexClassRepository.update(original,
-│       policy) — RUN_TESTS on the success path, SKIP_TESTS on the
-│       failure path; both live in src/port/mutationTestBed.ts)
+│      (OrgMutationTestBed.restore → ApexClassDeployer.deploy(original,
+│       policy) — naming a policy keeps it off the direct compile, on
+│       the first container route still in use;
+│       RUN_TESTS on the success path, SKIP_TESTS on the failure path;
+│       both live in src/port/mutationTestBed.ts)
 │      On failure: spinner shows "Rollback FAILED …"
 │      and the error is RE-THROWN so CI / scripts observe
 │      a non-zero exit when a class is left mutated.
@@ -596,7 +609,7 @@ When grouping is disabled, `planGroups` builds singleton groups inline, skipping
 **Execution.** `MutationTestingService.executeMutationLoop` constructs one `GroupExecutor` per session (with all session-scoped collaborators: apex class, token stream, coverage map, repo, test runner, generator, progress, messages) and iterates `executor.evaluate(group, completedSoFar, loopStartTime, totalMutations)` for each group. The executor owns all per-iteration concerns:
 
 - `MutantGenerator.mutateMany` applies all replacements on a single `TokenStreamRewriter`.
-- `ApexTestRunner.runTestMethods` runs the union of covering test methods, through the same synchronous/asynchronous transport predicate as the baseline (see Transport Selection).
+- `ApexTestRunner.runTestMethods` runs the union of covering test methods: synchronously for one class, class by class for several classes the baseline timed short, asynchronously otherwise (see Transport Selection).
 - For `k = 1`, status comes from `testResult.outcome` (legacy semantics).
 - For `k > 1`, per-method outcomes from `testResult.tests[]` are reverse-mapped to mutations via `testMethodsPerLine`: a mutation is `Killed` iff at least one of its covering test methods has outcome ≠ `Pass`. The grouping invariant (no test covers two mutations in the same group) makes this attribution unambiguous.
 - On a deploy or runtime error: for `k = 1`, classify the error directly (`CompileError` / `RuntimeError`); for `k > 1`, fall back by recursing — each mutation becomes its own `k = 1` singleton group, and the leaf path classifies any error. A governor-limit exception never reaches this classification: the org reports it as an ordinary failing test row rather than throwing, so it is scored `Killed` through the normal per-method attribution above.
@@ -604,9 +617,10 @@ When grouping is disabled, `planGroups` builds singleton groups inline, skipping
 **Splitting the responsibilities** keeps `MutationTestingService` as a lifecycle orchestrator (~560 lines: setup, baseline, plan, loop, rollback) while per-iteration evaluation (~270 lines: deploy, run, classify, build mutant result) lives in its own collaborator. Pure position/text utilities are shared between the executor's runtime path and the service's dry-run path via `mutationLocation.ts`.
 
 **Exact coloring.** With `--mutation-grouping`, the planner unconditionally runs an exact graph-coloring step *after* DSATUR — `solveColoring` in `src/service/exactColoring.ts` binary-searches `k` between the lower bound and DSATUR's color count, calling `tryKColoring` (DSATUR-style backtracking) at each step.
-The witness clique surfaced by D2 is pre-colored at the most-constrained vertices, so the search converges fast at our scale (`n ≤ 200`, χ typically single-digit).
-The result is **never worse than DSATUR alone**: when DSATUR is already at the lower bound, the binary search short-circuits and the DSATUR coloring is returned with a "confirmed optimal" certificate; when DSATUR overshoots, the search returns a strictly smaller coloring.
-The chosen path is reported through the existing `info.groupingPlan` line via a trailing `exact: …` suffix (`confirmed optimal` or `improved by N deploy(s)`). No external SAT solver, no runtime dependency.
+The witness clique surfaced by D2 is pre-colored at the most-constrained vertices, which settles the easy graphs at once.
+Refuting a `k`-coloring is exponential in the worst case, though, and a coverage-shaped graph of about a hundred mutations already reaches it (a 104-mutation graph searched for six minutes without an answer). The whole binary search therefore shares one `SearchBudget`, counted in visited nodes — not wall time, so the same input always yields the same grouping — and sized from the graph as `SEARCH_WORK_BUDGET / adjacency entries`. An unfinished search refutes nothing: `lo` is only raised by a refutation that completed.
+The result is **never worse than DSATUR alone**: when DSATUR is already at the lower bound, the binary search short-circuits and the DSATUR coloring is returned with a "confirmed optimal" certificate; when DSATUR overshoots, the search returns a strictly smaller coloring; when the budget runs out, the best coloring found so far stands and `exhausted` is set on the result.
+The chosen path is reported through the existing `info.groupingPlan` line via a trailing `exact: …` suffix (`confirmed optimal`, `improved by N deploy(s)`, or one of the two `search budget reached` variants). No external SAT solver, no runtime dependency.
 
 ### Proxy-Based Listener Aggregation
 
@@ -734,10 +748,13 @@ class AggregateCoverageStrategy implements CoverageStrategy // fidelity: 'aggreg
 `OrgMutationTestBed.prepare` (`src/adapter/org/orgMutationTestBed.ts`) queries
 `ApexSettingsRepository.isAggregateCoverageOnly()` (a Tooling API read of
 `ApexSettings.IsAggregateCodeCoverageOnlyEnabled`) and picks the strategy before running the
-baseline test:
+baseline test. The read is independent of the compile check, so it is issued alongside that
+deploy and awaited once the deploy is done — one round-trip less on the way to the baseline:
 
 ```typescript
-const strategy = (await this.settings.isAggregateCoverageOnly())
+const aggregateCoverageOnly = this.settings.isAggregateCoverageOnly()
+// … compile-check deploy …
+const strategy = (await aggregateCoverageOnly)
   ? new AggregateCoverageStrategy(original.Id)
   : new PerTestCoverageStrategy(original.Id)
 ```
@@ -760,16 +777,27 @@ longer guesses from the shape of an empty map — it is simply told which fideli
 
 ### Transport Selection — Synchronous vs. Asynchronous Test Runs
 
-`ApexTestRunner` (`src/adapter/org/apexTestRunner.ts`) sends every test run — baseline and per-mutant alike — through one of two Tooling API transports, chosen by one private seam both public methods funnel through:
+`ApexTestRunner` (`src/adapter/org/apexTestRunner.ts`) sends every test run — baseline and per-mutant alike — through one of two Tooling API transports. One private seam decides for a payload naming a single class, and the per-mutant run adds a second rule for a set spanning several:
 
 ```typescript
 const SYNC_ELIGIBLE_TEST_CLASS_COUNT = 1
+const SEQUENTIAL_SYNC_BUDGET_MS = 1_000
 
+// baseline, FlowTests, and every per-mutant run the rule below does not take
 private async runTests(tests: TestItems, coverage: CoverageRequest) {
   return tests.length === SYNC_ELIGIBLE_TEST_CLASS_COUNT &&
     !this.syncTransportDisabled
     ? this.runPreferringSync(tests, coverage)
     : this.runTestAsynchronous(tests, coverage)
+}
+
+// per-mutant runs only
+private runsClassByClass(tests: MethodTests, testMethods: ReadonlySet<TestMethodId>) {
+  return (
+    tests.length > SYNC_ELIGIBLE_TEST_CLASS_COUNT &&
+    !this.syncTransportDisabled &&
+    this.fitsSequentialBudget(testMethods)
+  )
 }
 ```
 
@@ -777,13 +805,25 @@ private async runTests(tests: TestItems, coverage: CoverageRequest) {
 
 **Why it exists.** The asynchronous transport draws on the org's `DailyAsyncApexTests` limit (500 per rolling 24h) on every kickoff; there is no synchronous counterpart limit. A mutation testing campaign is inherently test-run-heavy — one run per mutation group, plus the baseline — so a single-class perimeter can exhaust the async limit inside a single run. While exhausted, `sf apex run test` fails **org-wide**, for every class, with `UNKNOWN_EXCEPTION` — a failure mode that reads as a plugin defect rather than a quota.
 
-**What it does.** Class count is the whole predicate — no method-count cap, no duration estimate. `getTestMethodsPerLines` (the baseline) and `runTestMethods` (the per-mutant run) both route through `runTests`, so the baseline obeys the identical rule: a perimeter naming exactly one Apex class runs the **entire** campaign — baseline and every mutant — through the synchronous transport, at **zero** `DailyAsyncApexTests` cost. A payload naming two or more classes stays asynchronous. Both payloads set `maxFailedTests: 0`, so either transport stops at the first failure.
+**What it does.** For a payload naming one class, class count is the whole predicate — no method-count cap, no duration estimate. `getTestMethodsPerLines` (the baseline) and `runTestMethods` (the per-mutant run) both route through `runTests`, so the baseline obeys the identical rule: a perimeter naming exactly one Apex class runs the **entire** campaign — baseline and every mutant — through the synchronous transport, at **zero** `DailyAsyncApexTests` cost. A baseline naming two or more classes stays asynchronous. Both payloads set `maxFailedTests: 0`, so either transport stops at the first failure.
+
+**Several classes, class by class.** The synchronous resource takes one class per call, so a per-mutant set spanning several classes used to go asynchronous whatever its size. `runEachClassSynchronously` now runs such a set as one synchronous call per class, in payload order, when `fitsSequentialBudget` says its tests are short. The rule and its limits each come from a measurement on a real org:
+
+- **In sequence, never in parallel.** Two synchronous runs in flight at once are refused, not queued: 12 overlapping pairs out of 12 failed with `ORG_ADMIN_LOCKED` ("admin operation already in progress"), 8 non-overlapping pairs out of 8 passed. This is an org-wide lock on the synchronous resource, unrelated to the limit of 25 long-running requests.
+- **Only while the tests are short.** One asynchronous run executes its classes in parallel; calls made class by class cannot. With tests of no duration the sequence wins at every size (two classes: 0.5 s against 1.6 s; forty: 9.7 s against 16.6 s, medians on a scratch org), because the asynchronous run pays its queueing and its one-second polling before anything runs. With eight classes of 3 s each it loses badly: 27 s against 5 to 14 s. So the sequence is taken only when the baseline timed every method asked for and those run times total `SEQUENTIAL_SYNC_BUDGET_MS` (one second) or less — at every size measured, the asynchronous run's fixed cost exceeded what one second of tests can gain from running in parallel. A method the baseline never timed says nothing about being short, so its set stays asynchronous. The run times are recorded by `getTestMethodsPerLines` on the runner instance, the same session scope as the two latches.
+- **The baseline keeps one asynchronous run for several classes.** Nothing has timed its tests yet, and with coverage collection the sequence is not reliably ahead even for tests of no duration (two classes: 1.0 s against 1.9 s; six: 3.1 s against 3.0 s; twelve: 6.4 s against 5.3 s; forty: 23.7 s against 42.0 s) and loses with slow classes (four classes of 3 s: 14.9 s against 4.5 to 11.1 s). Merged per-class results were checked equal to the asynchronous run's, per-test rows and aggregate lines alike, at 2, 6, 12, 24 and 40 classes — the path is sound, it is just not faster.
+- **Same verdicts as one run.** The sequence ends at the first class that does not pass, which is how `maxFailedTests: 0` ends an asynchronous run across classes; the rows that ran are returned under that class's outcome, and under `Passed` only when every class passed. A class that never ran is a coverage gap to `GroupExecutor`, exactly as after an aborted asynchronous run: a singleton reads it through the run outcome, a group of several mutants recurses into singletons. Each row keeps its class Id and method name, so attribution is untouched.
+- **Falls back as a whole.** A call that throws part-way sends the full set to one asynchronous run — not the classes left over to one run each — through the same reporting and the same permanent-failure latch as a single-class call.
+
+Measured on a campaign whose mutants on one method are covered by four test classes: those five runs went from 10.8–12.0 s each (asynchronous) to 0.9–1.2 s each (three synchronous calls), with identical per-mutant results.
+
+This reverses an earlier decision. Splitting a multi-class set into per-class synchronous runs had been ruled out for three reasons, none of which was measured at the time: it would multiply deploys per verdict, break the "one group = one deploy = one run" invariant, and destroy the attribution that makes groups of several mutants sound. None applies to this form: the mutant is still deployed once, the caller still receives one result per group, and the rows are the ones a single run would have returned. What the measurements did surface is the cost the earlier analysis had not listed — the lost parallelism — which is what the budget is for.
 
 Measured on the E2E fixture, this drops the campaign's queued async test classes from roughly 58 to 12 — about 8 campaigns per day to 41 before the org-wide limit bites. Measured against a real org, 12 synchronous runs consumed zero `DailyAsyncApexTests` units, and 3 asynchronous runs consumed exactly 3.
 
 There is no flag and no config key for any of this: the behaviour is unconditional, on every run, with no opt-out.
 
-**The permission floor.** `runTestsSynchronous` requires the **View Setup** user permission; the asynchronous path never needed it. A thrown sync error is classified by its structured `errorCode`, the same discipline that would apply to any typed platform error code: `INSUFFICIENT_ACCESS_OR_READONLY` and `INSUFFICIENT_ACCESS` mean the *capability* itself is missing, so they latch `syncTransportDisabled` on the adapter instance — every later single-class call for the rest of the campaign skips the synchronous attempt entirely, costing exactly one wasted round-trip total rather than one per group. Any other error (a lock contention, a transient 503, and the like) is treated as transient and the synchronous transport is retried on the next call. Either way the exact same payload falls back to the asynchronous transport, and the fallback call is issued *before* the reason is reported, so a throwing report callback can never preempt the fallback attempt itself. The reason is reported only the first time it happens, through a private reporting latch on the adapter instance, separate from the transport latch — `ApexTestRunner` carries no UI dependency of its own; it calls its own `onSyncFallback(error)` callback and nothing else. That callback is wired up once, in `src/adapter/org/orgEngine.ts`, to `ctx.notify({ kind: 'sync-transport-fallback', error })` — one of `EngineNotice`'s two members, the other being `type-resolution-degraded` (see [Repository Pattern — Adapter Layer](#repository-pattern--adapter-layer)) — and `run.ts` supplies `notify` as `notice => reportEngineNotice(notice, this.spinner, messages)` (ADR 093). `reportEngineNotice` (`src/service/engineNotice.ts`) is where the presentation lives: it uses `spinner.pause`, not the start/stop pair the rest of this service relies on (`stop()` no-ops when nothing is running, `start()` replaces the current task without stopping it, so that idiom would silently swallow a later "Original tests passed"), and it sanitizes and truncates the org-supplied reason — `renderOrgDetail`, bounded at 200 code points (`MAX_ORG_ERROR_DETAIL_LENGTH`) — the same discipline the rollback-failure cause uses, in the same module, before writing through the injected `OutputSink` rather than `process.stdout` directly. If an asynchronous retry itself throws, that error propagates untouched to the same classification path every async failure already goes through.
+**The permission floor.** `runTestsSynchronous` requires the **View Setup** user permission; the asynchronous path never needed it. A thrown sync error is classified by its structured `errorCode`, the same discipline that would apply to any typed platform error code: `INSUFFICIENT_ACCESS_OR_READONLY` and `INSUFFICIENT_ACCESS` mean the *capability* itself is missing, so they latch `syncTransportDisabled` on the adapter instance — every later call for the rest of the campaign, single-class or class by class, skips the synchronous attempt entirely, costing exactly one wasted round-trip total rather than one per group. Any other error (a lock contention, a transient 503, and the like) is treated as transient and the synchronous transport is retried on the next call. Either way the exact same payload falls back to the asynchronous transport, and the fallback call is issued *before* the reason is reported, so a throwing report callback can never preempt the fallback attempt itself. The reason is reported only the first time it happens, through a private reporting latch on the adapter instance, separate from the transport latch — `ApexTestRunner` carries no UI dependency of its own; it calls its own `onSyncFallback(error)` callback and nothing else. That callback is wired up once, in `src/adapter/org/orgEngine.ts`, to `ctx.notify({ kind: 'sync-transport-fallback', error })` — one of `EngineNotice`'s two members, the other being `type-resolution-degraded` (see [Repository Pattern — Adapter Layer](#repository-pattern--adapter-layer)) — and `run.ts` supplies `notify` as `notice => reportEngineNotice(notice, this.spinner, messages)` (ADR 093). `reportEngineNotice` (`src/service/engineNotice.ts`) is where the presentation lives: it uses `spinner.pause`, not the start/stop pair the rest of this service relies on (`stop()` no-ops when nothing is running, `start()` replaces the current task without stopping it, so that idiom would silently swallow a later "Original tests passed"), and it sanitizes and truncates the org-supplied reason — `renderOrgDetail`, bounded at 200 code points (`MAX_ORG_ERROR_DETAIL_LENGTH`) — the same discipline the rollback-failure cause uses, in the same module, before writing through the injected `OutputSink` rather than `process.stdout` directly. If an asynchronous retry itself throws, that error propagates untouched to the same classification path every async failure already goes through.
 
 **A synchronous compile failure is normalized, not thrown.** The synchronous resource represents a non-compiling test class as an ordinary HTTP 200 carrying a plain `Fail` row (`methodName: null`, `runTime: -1`, `summary.testsRan: 0`) — it never throws, so the fallback above cannot catch it. `runTestSynchronous` recognizes this exact fingerprint (row count, `methodName`, `runTime`, and both `summary` fields together) and rewrites the result into the `CompileFail` shape the asynchronous transport already produces for the same failure, so `partitionOutcomes` treats both transports identically. A partial match is left untouched — fail closed, so a real test failure is never mistaken for a compile skip.
 
@@ -814,19 +854,21 @@ They are internals of the org engine now (`src/adapter/org/`, ADR 084): nothing 
 directory imports them. `orgEngine.ts` (`createOrgEngine`) wires them into the port
 implementations `src/service/` and `src/commands/` actually depend on —
 `OrgApexSourceProvider` wraps `ApexClassRepository` + `ApexTestSuiteRepository` +
-`EntityDefinitionRepository`, and `OrgMutationTestBed` wraps `ApexClassRepository`,
-`ApexTestRunner`, and `ApexSettingsRepository` — and hands both, plus
+`EntityDefinitionRepository`, and `OrgMutationTestBed` wraps `ApexTestRunner`,
+`ApexSettingsRepository` and an `ApexClassDeployer` (a chain of deploy routes over an
+`ApexClassCompiler` and that same `ApexClassRepository`) — and hands both, plus
 `OrgSObjectSchemaProvider`, to the rest of the codebase as one `EngineBundle` (see
 [Execution Ports](#execution-ports)). `OrganizationRepository` is read directly by
 `orgEngine.ts` itself, once per run and before anything is built: the read is the production
 guard, and its answer carries the org namespace — not wrapped by either
-provider, since both `OrgApexSourceProvider` and `OrgSObjectSchemaProvider` need the same
-org-namespace value.
+provider, since `OrgApexSourceProvider`, `OrgSObjectSchemaProvider` and `DirectCompileRoute`
+all need the same org-namespace value.
 
 | Repository | API | Purpose |
 | --- | --- | --- |
-| `ApexClassRepository` | Tooling API | CRUD on ApexClass, MetadataContainer deployment |
-| `ApexTestRunner` | @salesforce/apex-node | Test execution with/without coverage, synchronous or asynchronous by payload class count |
+| `ApexClassRepository` | Tooling API | Reads on ApexClass, MetadataContainer deployment — submitted one request per record, or all three in one composite request |
+| `ApexClassCompiler` | Apex SOAP API | `compileClasses`: compiles and saves a class body in one synchronous call |
+| `ApexTestRunner` | @salesforce/apex-node | Test execution with/without coverage, synchronous or asynchronous by payload class count and, for several classes, by the run time the baseline measured |
 | `ApexSettingsRepository` | Tooling API | Reads `IsAggregateCodeCoverageOnlyEnabled` to select the coverage strategy |
 | `ApexTestSuiteRepository` | Tooling API | Resolves ApexTestSuite names to member Apex test class names |
 | `EntityDefinitionRepository` | Tooling API | Resolves a `CustomObject` dependency row's developer name to its true `QualifiedApiName`, chunked at 200 names, `mapLimit`-bounded at 25 |
@@ -1170,7 +1212,41 @@ Replacing a condition with a constant it already equals (`if (true) → if (true
 
 ## Deployment Mechanism
 
-Each mutation is deployed using the Tooling API **MetadataContainer** pattern, wrapped in a `try { … } finally { deleteContainer(id) }` so orphaned containers don't accumulate on the target org:
+`ApexClassDeployer` (`src/adapter/org/apexClassDeployer.ts`) carries every deploy of a run — the compile check, each mutant and the final restore — through a chain of routes (`src/adapter/org/deployRoutes.ts`), fastest first, and stops at the first one that deploys the class:
+
+```text
+deploy(class, restore policy?)
+│
+├─ 1. DirectCompileRoute       one compileClasses call (Apex SOAP API)
+│        carries: a class of the org's own namespace, and no restore policy
+├─ 2. CompositeContainerRoute  container + member + deploy request in one
+│        carries: everything   request, then poll
+└─ 3. ContainerRoute           one request per record, then poll
+         the last resort: every org offers it
+```
+
+The routes are strategies behind one interface (`carries`, `attempt`); the order they are given in, in `createOrgEngine`, is the whole policy. The chain itself has four rules:
+
+- **A route answers one of three ways.** `deployed` stops the chain. A thrown error stops it too: a refusal to compile (`DeploymentFailedError`) is the answer about that body, and any other route would give the same one at twice the cost — and so is any failure of a deploy the org has already taken, a poll timeout included. Only `unavailable`, which says the org cannot be reached this way at all, hands the deploy to the next route.
+- **Not carrying is not failing.** `carries(request)` is a property of the class or of the request. A route that does not carry one deploy is passed over without a word and asked again for the next.
+- **A route given up stays given up.** An org that cannot serve a route will not start to mid-run, so the chain remembers it for the session: one wasted call per run, not one per mutant. It is said once, through the route's own notice (`direct-compile-fallback`, `composite-deploy-fallback`). The next route is engaged before the reason is reported, so a report that throws cannot stop the class from being deployed.
+- **The last resort is not one of the preferred routes.** `ContainerRoute` has no `unavailable` to answer: nothing comes after it, so it deploys or it throws, and the chain has no "no route left" case to handle.
+
+**Direct compile.** `ApexClassCompiler` posts the body to the Apex SOAP API's `compileClasses`: one synchronous call that compiles and saves the class, with nothing to submit and nothing to poll. Measured on a Developer Edition org against the container cycle below, with a changed body each time (n = 8 each): 765 ms and one API call against 2525 ms and nine at the median, and a 57-mutant campaign whose deploys took 199 s of its 231 s went from 186 s to 84 s. How much it saves depends on how fast the org's own container queue is: on a scratch org the container cycle took about 1.3 s and the direct compile 0.9 s, so the same campaign went from 91 s to 77 s — and from 494 API calls to 123. A refused body comes back as an ordinary answer (`success: false` with every problem's line, column and message) and is raised as the same `DeploymentFailedError`, worded exactly as the container words it — `[classes/<Name>.cls:<line>:<column>] <problem>` — so a verdict reads the same whichever route produced it. The org saves the same bytes on both routes (it trims leading and trailing whitespace on both); a carriage return is sent as a character reference, because an XML parser would otherwise turn a CRLF into a bare LF.
+
+The route does not carry two kinds of deploy:
+
+- **A class that belongs to another namespace than the org's own.** A direct compile names its class by the source alone and the org resolves that name in its own namespace, so a class another namespace owns would be compiled as a new class rather than replace the one under mutation. `isOwnNamespace(class, org)` is the whole predicate; such a class only ever goes by its Id.
+- **The restore.** It names a test policy (`RUN_TESTS` when the run succeeded, `SKIP_TESTS` when it is abandoned), which a direct compile has no place for. So `OrgMutationTestBed.restore` goes through the same chain and lands on the first container route still in use.
+
+And it is unavailable when the call fails without a verdict: a backend without the Apex SOAP API (the local aer server answers `501 Operation not implemented`), a refused request, an answer that is not a compile result. A SOAP fault is reported by its own sentence rather than by its envelope.
+
+**Container deploy.** The Tooling API **MetadataContainer** pattern: a container, the class as its member, a deploy request, then polling, wrapped in a `try { … } finally { deleteContainer(id) }` so orphaned containers don't accumulate on the target org. The two container routes differ only in how those three records are submitted:
+
+- **`CompositeContainerRoute` submits them in one composite request**, all or none (`ApexClassRepository.submitInOneRequest`, then `completeDeploy`). It saved about 270 ms per deploy on a Developer Edition org (416 ms against 687 ms) and nothing measurable on a scratch org (364 ms against 377 ms). Only the submission can make the route unavailable: a submission that did not go through created nothing, so it says nothing about the class and leaves nothing to clean. Only the refused step says why (every other one answers `PROCESSING_HALTED`), so its code and message are the reason reported.
+- **`ContainerRoute` submits them one request each** (`ApexClassRepository.update`), as every version of the plugin has. It is the last resort because it is the one every backend serves: the local aer server answers 404 to the composite resource and 501 to the direct compile, so there a run pays those two calls once, says so, and deploys this way from then on.
+
+One container per deploy, rather than one per run, was measured and left out: a failed deploy leaves its member in the container, and the org then refuses a second member for the same class there (`DUPLICATE_VALUE`), so reuse would need failure bookkeeping and an end-of-run release that a dry run never reaches — for one background delete per mutant.
 
 ```text
 ┌─────────────────────┐
@@ -1430,7 +1506,8 @@ sf apex mutation flow run -f Account_After -o MySandbox
 ├─ 5. BASELINE          the original goes through the per-mutant cycle; every FlowTest must pass
 ├─ 6. EVALUATE          per mutant: applyEdits(original, edits) → evaluate → verdict
 │                         org still as the run left it? → deploy (marked)
-│                         activate mode: temp Draft (marked, Id recorded) → still ours? → activate
+│                         activate mode: temp Draft (marked, Id recorded on the reading that
+│                         follows the deploy, the last look before the write) → activate
 │                         → Active is that Id? → run + completeness + version check
 │                         → original Active again → temp deleted (org at its snapshot)
 │                         3 RuntimeErrors in a row → FlowRuntimeErrorStreakError
@@ -1489,6 +1566,15 @@ Apex engine, which replaces the class under test in the org. A Flow is capped at
 `activate` needs one free slot and refuses to start otherwise (`FlowVersionLimitError`).
 Deleted version numbers are reused, so the temporary version keeps the same number throughout.
 
+Every write is decided on a reading of the versions made right before it, and on one only.
+The reading that follows a deploy both records what the deploy created and is the last look
+before the activation; the reading that follows the test run both attributes versions and
+tells whether the original has to be activated again. A second reading at either point cost a
+round trip per evaluation and narrowed nothing: the gap before a write is that write's own
+round trip, whichever reading came last. The reading that opens an evaluation stays, although
+another one closed the evaluation before it: what happens between two evaluations belongs to
+the caller, and the run never writes on a reading older than its own last await.
+
 Every XML an evaluation deploys — the baseline's included, in both modes — carries
 `[apex-mutation-testing]` (`TEMPORARY_VERSION_MARKER`) in its description, followed by a
 token unique to the deploy (`run=<run id>.<deploy number>`, `deployMarker`). In `activate`
@@ -1533,7 +1619,7 @@ them.
 The run checks the org's own state rather than trusting the model above:
 
 - **Untouched before every write.** The sandbox may be shared, and a run may be long. Before
-  each deploy, before each activation, and before the restore deploys a Draft's original
+  each deploy, and before the restore deploys a Draft's original
   content or a FlowTest back, the versions
   are listed and compared with those the run last left, **record Ids and statuses included**:
   a version somebody saved (a Draft saved in place gets a new Id), added, removed, activated
@@ -1552,9 +1638,11 @@ The run checks the org's own state rather than trusting the model above:
   and reads the re-pinned ones back (`FlowTestRestorePinError` when their associations differ).
   A FlowTest somebody edited or deleted meanwhile is reported, never written over or recreated
   (`FlowTestChangedOutsideRunError`).
-- **Activation by Id.** An activation names a version number, and numbers are reused: right
-  before it, the number must still be the run's own version record, and right after it, the
-  Active version must be that record (`FlowChangedOutsideRunError` otherwise).
+- **Activation by Id.** An activation names a version number, and numbers are reused. The
+  version activated is the record the reading that follows the deploy attributed to the run,
+  with nothing awaited between that reading and the activation; right after it, the Active
+  version must be that record — otherwise the original is activated again at once and the
+  run stops (`FlowChangedOutsideRunError`).
 - **Executed version.** The runner never says which version it ran, but `FlowTestResult` does
   (`FlowVersionNumber`). It is read before and after every FlowTest run
   (`FlowTestResultRepository`); the rows that are new or rewritten must exist and all name the
@@ -1979,7 +2067,7 @@ The `"42"` row is the reason the check exists: the run mutates lines 4 and 2, re
 Every Apex class name — the `-c` class under mutation and every `-t` perimeter class — must
 match `/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)?$/` before any file or org I/O: an
 Apex identifier, optionally preceded by one namespace qualifier and a dot (`MyClass` or
-`MyNamespace.MyClass`). `ApexClassRepository.readCandidates` / `readBodyCandidates` /
+`MyNamespace.MyClass`). `ApexClassRepository.readBodyCandidates` /
 `readIdentities` reach the Tooling API through jsforce's `.find()`. Constraining the name
 to this grammar rejects a typo at the CLI boundary rather than as a puzzling zero-row org
 result, and covers every one of those call sites at once rather than one. A name that fits

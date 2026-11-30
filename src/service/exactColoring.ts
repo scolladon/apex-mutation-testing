@@ -36,6 +36,29 @@ const intersects = (a: Set<string>, b: Set<string>): boolean => {
   return false
 }
 
+// Refuting a k-coloring is exponential in the worst case, and a coverage graph
+// of about a hundred mutations is already enough to reach it. The search is
+// therefore capped by visited nodes — not by wall time, so the same input
+// always yields the same grouping.
+class SearchBudget {
+  private refused = false
+
+  constructor(private remaining: number) {}
+
+  public spend(): void {
+    if (this.remaining <= 0) {
+      this.refused = true
+      return
+    }
+    --this.remaining
+  }
+
+  // True once a node was refused: spending the last node is not exhaustion.
+  public get exhausted(): boolean {
+    return this.refused
+  }
+}
+
 // Decide whether the graph admits a valid k-coloring; return one if it does,
 // `null` otherwise. Pre-colors the witness clique (whose vertices must
 // receive distinct colors in any valid coloring), then runs DSATUR-style
@@ -47,6 +70,23 @@ export const tryKColoring = (
   n: number,
   k: number,
   witness: ReadonlyArray<number>
+): number[] | null =>
+  searchKColoring(
+    adjacency,
+    n,
+    k,
+    witness,
+    new SearchBudget(Number.POSITIVE_INFINITY)
+  )
+
+// Same decision under a budget: once `budget.exhausted` is set, `null` proves
+// nothing — the search stopped before it could decide.
+const searchKColoring = (
+  adjacency: ReadonlyArray<ReadonlyArray<number>>,
+  n: number,
+  k: number,
+  witness: ReadonlyArray<number>,
+  budget: SearchBudget
 ): number[] | null => {
   if (k < witness.length) return null
   const color = new Array<number>(n).fill(-1)
@@ -54,7 +94,7 @@ export const tryKColoring = (
   // `color[undefined]`, a non-index property that `slice()` never reads back.
   for (let i = 0; i < witness.length; ++i) color[witness[i]] = i
   const degree = adjacency.map(neighbors => neighbors.length)
-  return backtrack(adjacency, n, k, color, degree)
+  return backtrack(adjacency, n, k, color, degree, budget)
 }
 
 const backtrack = (
@@ -62,8 +102,12 @@ const backtrack = (
   n: number,
   k: number,
   color: number[],
-  degree: ReadonlyArray<number>
+  degree: ReadonlyArray<number>,
+  budget: SearchBudget
 ): number[] | null => {
+  budget.spend()
+  if (budget.exhausted) return null
+
   const v = pickMostConstrained(adjacency, color, degree)
   // `tryKColoring` allocates a fresh `color` per call and nothing mutates it
   // after a successful return, so the copy is belt-and-braces, not observable.
@@ -86,7 +130,7 @@ const backtrack = (
     // it only widens the search — so weakening this test is not observable.
     // Stryker disable next-line ConditionalExpression: pruning is an optimisation.
     if (!wouldStrandNeighbor(adjacency, color, v, k)) {
-      const result = backtrack(adjacency, n, k, color, degree)
+      const result = backtrack(adjacency, n, k, color, degree, budget)
       if (result !== null) return result
     }
   }
@@ -167,12 +211,35 @@ export type SolveColoringInput = {
   dsaturColors: number
   witness: ReadonlyArray<number>
   dsaturColoring: ReadonlyArray<number>
+  // Search nodes the whole binary search may visit; sized from the graph
+  // when absent.
+  nodeBudget?: number
 }
 
 export type SolveColoringResult = {
   coloring: ReadonlyArray<number>
   lowerBound: number
   optimal: boolean
+  // The search stopped on its budget: `coloring` is the best one found so
+  // far and `lowerBound` only counts the refutations that finished.
+  exhausted: boolean
+}
+
+// One search node scans, at worst, every adjacency entry once to pick the
+// most constrained vertex, so nodes × entries bounds the work whatever the
+// graph size. Sized on coverage-shaped graphs of 90 to 2000 mutations: the
+// search ends within about a third of a second, and a budget twenty times
+// larger proved no additional graph optimal and improved none.
+const SEARCH_WORK_BUDGET = 1_000_000
+
+const defaultNodeBudget = (
+  adjacency: ReadonlyArray<ReadonlyArray<number>>
+): number => {
+  const entries = adjacency.reduce(
+    (total, neighbors) => total + neighbors.length,
+    0
+  )
+  return Math.ceil(SEARCH_WORK_BUDGET / Math.max(entries, 1))
 }
 
 // Maps an exact-coloring outcome to (a) the groups to use downstream and
@@ -191,18 +258,26 @@ export const decideExactOutcome = (
   // maximum — it only re-assigns the identical value on ties.
   const exactColors = exact.coloring.reduce((m, c) => (c > m ? c : m), -1) + 1
   if (exactColors < dsaturColors) {
+    const improved = ` — exact: improved by ${dsaturColors - exactColors} deploy(s)`
     return {
       useGroups: 'exact',
-      suffix: ` — exact: improved by ${dsaturColors - exactColors} deploy(s)`,
+      suffix: exact.exhausted
+        ? `${improved}, search budget reached before proving it optimal`
+        : improved,
     }
   }
-  return { useGroups: 'dsatur', suffix: ' — exact: confirmed optimal' }
+  return {
+    useGroups: 'dsatur',
+    suffix: exact.exhausted
+      ? ' — exact: search budget reached, DSATUR grouping kept'
+      : ' — exact: confirmed optimal',
+  }
 }
 
 // Binary search on k = chromatic number, using `tryKColoring` to certify
-// or improve the DSATUR result. Runs every iteration to completion. The
-// loop exits when lo == hi (provably optimal). Result is never worse than
-// DSATUR alone.
+// or improve the DSATUR result. The loop exits when lo == hi (provably
+// optimal) or when the node budget runs out, in which case the best coloring
+// found so far stands. Result is never worse than DSATUR alone.
 export const solveColoring = (
   input: SolveColoringInput
 ): SolveColoringResult => {
@@ -214,20 +289,30 @@ export const solveColoring = (
     )
   }
 
+  const budget = new SearchBudget(
+    input.nodeBudget ?? defaultNodeBudget(adjacency)
+  )
   let lo = initialLowerBound
   let hi = dsaturColors
   let best: ReadonlyArray<number> = dsaturColoring.slice()
 
   while (lo < hi) {
     const k = Math.floor((lo + hi) / 2)
-    const coloring = tryKColoring(adjacency, n, k, witness)
+    const coloring = searchKColoring(adjacency, n, k, witness, budget)
     if (coloring !== null) {
       best = coloring
       hi = k
-    } else {
-      lo = k + 1
+      continue
     }
+    // An unfinished search refutes nothing: only a completed one raises lo.
+    if (budget.exhausted) break
+    lo = k + 1
   }
 
-  return { coloring: best, lowerBound: lo, optimal: lo === hi }
+  return {
+    coloring: best,
+    lowerBound: lo,
+    optimal: lo === hi,
+    exhausted: budget.exhausted,
+  }
 }

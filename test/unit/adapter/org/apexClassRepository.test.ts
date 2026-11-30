@@ -20,15 +20,19 @@ describe('ApexClassRepository', () => {
   // `find` args carry the ApexClass lookup filter; recording them makes the
   // Name/NamespacePrefix payload assertable.
   const findArgsMock = vi.fn()
+  // The one round-trip a single-request deploy submission is allowed.
+  const requestMock = vi.fn()
 
   beforeEach(() => {
     deleteMock.mockResolvedValue(undefined)
     connectionStub = {
+      getApiVersion: () => '68.0',
       tooling: {
         sobject: (objectType: string) => {
           sobjectMock(objectType)
           return buildSObjectStub(objectType)
         },
+        request: requestMock,
       },
     } as unknown as Connection
     sut = new ApexClassRepository(connectionStub)
@@ -71,67 +75,6 @@ describe('ApexClassRepository', () => {
     vi.clearAllMocks()
   })
 
-  describe('when reading ApexClass candidates', () => {
-    it('then issues one find call with only the Name filter and the NamespacePrefix/ManageableState projection', async () => {
-      // Arrange
-      const rows = [
-        { NamespacePrefix: 'namespaced', ManageableState: 'deprecated' },
-      ]
-      findMock.mockResolvedValueOnce(rows)
-
-      // Act
-      const result = await sut.readCandidates('Mutation')
-
-      // Assert
-      expect(result).toEqual(rows)
-      expect(sobjectMock).toHaveBeenCalledWith('ApexClass')
-      expect(findArgsMock).toHaveBeenCalledTimes(1)
-      const [conditions, fields] = findArgsMock.mock.calls[0]
-      // Namespace and manageable state are classified in memory, never
-      // filtered on here: either predicate would collapse a managed class
-      // and a genuinely absent class into the same zero-row result, which
-      // is the exact defect a discriminated verdict exists to fix.
-      expect(conditions).toEqual({ Name: 'Mutation' })
-      expect(conditions).not.toHaveProperty('NamespacePrefix')
-      expect(fields).toEqual(['NamespacePrefix', 'ManageableState'])
-    })
-
-    it.each(["Mutation' OR Name != '", 'Mutation\\'])(
-      'Given a name carrying a quote or backslash (%j), When reading ApexClass candidates, Then it refuses to build the predicate',
-      async hostileName => {
-        // Arrange — jsforce's literal builder escapes quotes but leaves
-        // backslashes raw, so a name it accepts can still close its own
-        // literal and run on into the WHERE clause. ConfigReader rejects
-        // both characters upstream; this asserts the sink no longer depends
-        // on that being true.
-
-        // Act
-        const act = sut.readCandidates(hostileName)
-
-        // Assert
-        await expect(act).rejects.toBeInstanceOf(Error)
-        await expect(act).rejects.toThrow(/does not escape it/)
-        expect(findArgsMock).not.toHaveBeenCalled()
-      }
-    )
-
-    it.each([undefined, ''])(
-      'Given a falsy name (%j), When reading ApexClass candidates, Then it resolves empty without issuing an unfiltered find',
-      async falsyName => {
-        // Arrange — jsforce drops a predicate whose value is undefined,
-        // which would otherwise turn this into an unfiltered org-wide
-        // ApexClass read.
-
-        // Act
-        const result = await sut.readCandidates(falsyName as unknown as string)
-
-        // Assert
-        expect(result).toEqual([])
-        expect(findArgsMock).not.toHaveBeenCalled()
-      }
-    )
-  })
-
   describe('when reading ApexClass body candidates', () => {
     it('then issues one find call with only the Name filter and the Id/Body/NamespacePrefix/ManageableState projection', async () => {
       // Arrange
@@ -153,6 +96,10 @@ describe('ApexClassRepository', () => {
       expect(sobjectMock).toHaveBeenCalledWith('ApexClass')
       expect(findArgsMock).toHaveBeenCalledTimes(1)
       const [conditions, fields] = findArgsMock.mock.calls[0]
+      // Namespace and manageable state are classified in memory, never
+      // filtered on here: either predicate would collapse a managed class
+      // and a genuinely absent class into the same zero-row result, which
+      // is the exact defect a discriminated verdict exists to fix.
       expect(conditions).toEqual({ Name: 'Mutation' })
       expect(conditions).not.toHaveProperty('NamespacePrefix')
       expect(fields).toEqual([
@@ -162,6 +109,25 @@ describe('ApexClassRepository', () => {
         'ManageableState',
       ])
     })
+
+    it.each(["Mutation' OR Name != '", 'Mutation\\'])(
+      'Given a name carrying a quote or backslash (%j), When reading ApexClass body candidates, Then it refuses to build the predicate',
+      async hostileName => {
+        // Arrange — jsforce's literal builder escapes quotes but leaves
+        // backslashes raw, so a name it accepts can still close its own
+        // literal and run on into the WHERE clause. ConfigReader rejects
+        // both characters upstream; this asserts the sink no longer depends
+        // on that being true.
+
+        // Act
+        const act = sut.readBodyCandidates(hostileName)
+
+        // Assert
+        await expect(act).rejects.toBeInstanceOf(Error)
+        await expect(act).rejects.toThrow(/does not escape it/)
+        expect(findArgsMock).not.toHaveBeenCalled()
+      }
+    )
 
     it.each([undefined, ''])(
       'Given a falsy name (%j), When reading ApexClass body candidates, Then it resolves empty without issuing an unfiltered find',
@@ -994,6 +960,252 @@ describe('ApexClassRepository', () => {
           Name: expect.stringMatching(/^MutationTest_\d+$/),
         })
       })
+    })
+  })
+
+  describe('when submitting a deploy in one request', () => {
+    interface CompositeSubrequest {
+      url: string
+      referenceId: string
+      body: Record<string, unknown>
+    }
+
+    const HALTED = {
+      errorCode: 'PROCESSING_HALTED',
+      message:
+        'The transaction was rolled back since another operation in the same transaction failed.',
+    }
+
+    const testClass = { Id: '123', Body: 'public class TestClass {}' }
+
+    // An in-memory composite resource, behaving as the org was observed to:
+    // it runs the subrequests in order through the same create stub a
+    // single-record create would hit, resolves `@{reference.id}` against the
+    // records created before it, and reports a refused step with its own error
+    // on that step and PROCESSING_HALTED on every other — nothing is kept.
+    const fakeComposite = async ({ body }: { body: string }) => {
+      const { compositeRequest } = JSON.parse(body) as {
+        compositeRequest: CompositeSubrequest[]
+      }
+      const created = new Map<string, { id?: string }>()
+      let refused: { referenceId: string; error: Error } | undefined
+      for (const subrequest of compositeRequest) {
+        const payload = JSON.parse(
+          JSON.stringify(subrequest.body).replace(
+            /@\{(\w+)\.id\}/g,
+            (_, reference: string) => created.get(reference)?.id ?? ''
+          )
+        )
+        try {
+          created.set(subrequest.referenceId, (await createMock(payload)) ?? {})
+        } catch (error) {
+          refused = {
+            referenceId: subrequest.referenceId,
+            error: error as Error,
+          }
+          break
+        }
+      }
+      return {
+        compositeResponse: compositeRequest.map(({ referenceId }) => {
+          if (refused === undefined) {
+            return {
+              referenceId,
+              httpStatusCode: 201,
+              body: { ...created.get(referenceId), success: true, errors: [] },
+            }
+          }
+          return {
+            referenceId,
+            httpStatusCode: 400,
+            body: [
+              referenceId === refused.referenceId
+                ? {
+                    errorCode: (refused.error as { errorCode?: string })
+                      .errorCode,
+                    message: refused.error.message,
+                    fields: [],
+                  }
+                : HALTED,
+            ],
+          }
+        }),
+      }
+    }
+
+    beforeEach(() => {
+      requestMock.mockImplementation(fakeComposite)
+    })
+
+    it('Given a class, When its deploy is submitted in one request, Then the container, its member and the deploy request travel in one all-or-none composite round-trip and the created records are named', async () => {
+      // Arrange
+      createMock
+        .mockResolvedValueOnce({ id: 'container123' })
+        .mockResolvedValueOnce({ id: 'member123' })
+        .mockResolvedValueOnce({ id: 'request123' })
+
+      // Act
+      const result = await sut.submitInOneRequest(testClass)
+
+      // Assert
+      expect(result).toEqual({
+        containerId: 'container123',
+        requestId: 'request123',
+      })
+      expect(requestMock).toHaveBeenCalledOnce()
+      const [request] = requestMock.mock.calls[0]
+      expect(request).toMatchObject({
+        method: 'POST',
+        url: '/services/data/v68.0/tooling/composite',
+        headers: { 'content-type': 'application/json' },
+      })
+      expect(JSON.parse(request.body)).toEqual({
+        allOrNone: true,
+        compositeRequest: [
+          {
+            method: 'POST',
+            url: '/services/data/v68.0/tooling/sobjects/MetadataContainer',
+            referenceId: 'container',
+            body: { Name: expect.stringMatching(/^MutationTest_\d+$/) },
+          },
+          {
+            method: 'POST',
+            url: '/services/data/v68.0/tooling/sobjects/ApexClassMember',
+            referenceId: 'member',
+            body: {
+              MetadataContainerId: '@{container.id}',
+              ContentEntityId: '123',
+              Body: 'public class TestClass {}',
+            },
+          },
+          {
+            method: 'POST',
+            url: '/services/data/v68.0/tooling/sobjects/ContainerAsyncRequest',
+            referenceId: 'request',
+            body: {
+              IsCheckOnly: false,
+              MetadataContainerId: '@{container.id}',
+              IsRunTests: true,
+            },
+          },
+        ],
+      })
+      expect(retrieveMock).not.toHaveBeenCalled()
+    })
+
+    it('Given the caller asks to skip the tests, When its deploy is submitted in one request, Then the deploy request asks for none', async () => {
+      // Arrange
+      createMock
+        .mockResolvedValueOnce({ id: 'container123' })
+        .mockResolvedValueOnce({ id: 'member123' })
+        .mockResolvedValueOnce({ id: 'request123' })
+
+      // Act
+      await sut.submitInOneRequest(testClass, SKIP_TESTS)
+
+      // Assert
+      const [request] = requestMock.mock.calls[0]
+      const { compositeRequest } = JSON.parse(request.body)
+      expect(compositeRequest[2].body.IsRunTests).toBe(false)
+    })
+
+    it('Given the org refuses one step, When the deploy is submitted in one request, Then it rejects with the code and message of that step, not of the ones rolled back with it', async () => {
+      // Arrange — the member is refused; the other two steps only report
+      // that the transaction was rolled back, which says nothing useful.
+      createMock
+        .mockResolvedValueOnce({ id: 'container123' })
+        .mockRejectedValueOnce(
+          Object.assign(new Error('invalid cross reference id'), {
+            errorCode: 'INVALID_CROSS_REFERENCE_KEY',
+          })
+        )
+
+      // Act
+      const caught = await sut
+        .submitInOneRequest(testClass)
+        .catch((error: unknown) => error)
+
+      // Assert
+      expect(caught).toBeInstanceOf(Error)
+      expect(caught).not.toBeInstanceOf(DeploymentFailedError)
+      expect((caught as Error).name).toBe('DeploySubmissionRefusedError')
+      expect((caught as Error).message).toBe('invalid cross reference id')
+      expect((caught as { errorCode?: string }).errorCode).toBe(
+        'INVALID_CROSS_REFERENCE_KEY'
+      )
+    })
+
+    it.each([
+      ['no step at all', [], 'MetadataContainer did not return an ID'],
+      [
+        'every step halted and none naming a cause',
+        [
+          { referenceId: 'container', httpStatusCode: 400, body: [HALTED] },
+          { referenceId: 'member', httpStatusCode: 400, body: [HALTED] },
+          { referenceId: 'request', httpStatusCode: 400, body: [HALTED] },
+        ],
+        'MetadataContainer did not return an ID',
+      ],
+      [
+        'a container but no deploy request',
+        [
+          {
+            referenceId: 'container',
+            httpStatusCode: 201,
+            body: { id: 'container123' },
+          },
+        ],
+        'ContainerAsyncRequest did not return an ID',
+      ],
+    ])(
+      'Given a submission answered with %s, When the deploy is submitted in one request, Then it rejects naming the record that is missing',
+      async (_, compositeResponse, message) => {
+        // Arrange
+        requestMock.mockResolvedValueOnce({ compositeResponse })
+
+        // Act & Assert
+        await expect(sut.submitInOneRequest(testClass)).rejects.toThrow(message)
+      }
+    )
+
+    it('Given the round-trip itself fails, When the deploy is submitted in one request, Then that failure propagates untouched', async () => {
+      // Arrange
+      const failure = new Error('tooling resource not found')
+      requestMock.mockRejectedValueOnce(failure)
+
+      // Act & Assert
+      await expect(sut.submitInOneRequest(testClass)).rejects.toBe(failure)
+    })
+  })
+
+  describe('when completing a submitted deploy', () => {
+    const submission = { containerId: 'container123', requestId: 'request123' }
+
+    it('Given a deploy that completes, When it is completed, Then it is polled by its request and its container is released', async () => {
+      // Arrange
+      retrieveMock.mockResolvedValue({ State: 'Completed', Id: 'request123' })
+
+      // Act
+      await sut.completeDeploy(submission)
+
+      // Assert
+      expect(retrieveMock).toHaveBeenCalledExactlyOnceWith('request123')
+      expect(deleteMock).toHaveBeenCalledExactlyOnceWith('container123')
+    })
+
+    it('Given a deploy the org fails to compile, When it is completed, Then it rejects with the DeploymentFailedError and still releases its container', async () => {
+      // Arrange
+      retrieveMock.mockResolvedValue({
+        State: 'Failed',
+        Id: 'request123',
+        ErrorMsg: 'Compilation failed',
+      })
+
+      // Act & Assert
+      await expect(sut.completeDeploy(submission)).rejects.toBeInstanceOf(
+        DeploymentFailedError
+      )
+      expect(deleteMock).toHaveBeenCalledExactlyOnceWith('container123')
     })
   })
 

@@ -3,6 +3,7 @@ import { ApexMutationTestResult } from '../type/ApexMutationTestResult.js'
 import type { TestClassResolution } from '../type/TestClassResolution.js'
 import { testClassOf, testMethodOf } from '../type/TestMethodId.js'
 import {
+  assertReportDirWithinCwd,
   type MutationTestResult,
   REPORT_SCHEMA_VERSION,
   REPORT_THRESHOLDS,
@@ -12,6 +13,13 @@ import {
 
 export class ApexMutationHTMLReporter {
   constructor(private readonly messages: Messages<string>) {}
+
+  // A campaign writes to the org for minutes before it has anything to
+  // report: a directory the report would be refused is refused before it
+  // starts.
+  async assertReportDirAllowed(outputDir: string): Promise<void> {
+    await assertReportDirWithinCwd(outputDir, this.messages)
+  }
 
   async generateReport(
     apexMutationTestResult: ApexMutationTestResult,

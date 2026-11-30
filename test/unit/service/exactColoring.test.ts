@@ -6,6 +6,9 @@ import {
   solveColoring,
   tryKColoring,
 } from '../../../src/service/exactColoring.js'
+import { groupMutationsWithInternals } from '../../../src/service/mutationGrouper.js'
+import type { ApexMutation } from '../../../src/type/ApexMutation.js'
+import type { TestMethodId } from '../../../src/type/TestMethodId.js'
 import {
   buildMycielskiAdjacency,
   MYCIELSKI_M4_NUM_VERTICES,
@@ -22,6 +25,41 @@ const baseInput = (
   dsaturColoring: [0],
   ...overrides,
 })
+
+const mutationAt = (line: number): ApexMutation =>
+  ({ target: { startToken: { line } } }) as unknown as ApexMutation
+
+// Deterministic coverage shaped like a real class: each of 12 tests covers a
+// prefix of two of six 10-line methods, and every covered line carries two
+// mutations. The generator is a fixed-seed LCG, so the graph never changes.
+const coverageShapedGraph = (): {
+  mutations: ApexMutation[]
+  testMethodsPerLine: Map<number, Set<TestMethodId>>
+} => {
+  let state = 3
+  const next = (): number => {
+    state = (state * 1664525 + 1013904223) >>> 0
+    return state / 2 ** 32
+  }
+  const testMethodsPerLine = new Map<number, Set<TestMethodId>>()
+  for (let test = 0; test < 12; test++) {
+    for (let pick = 0; pick < 2; pick++) {
+      const method = Math.floor(next() * 6)
+      const depth = 1 + Math.floor(next() * 10)
+      for (let offset = 0; offset < depth; offset++) {
+        const line = method * 100 + offset + 1
+        const covering = testMethodsPerLine.get(line) ?? new Set()
+        covering.add(`T${test}` as TestMethodId)
+        testMethodsPerLine.set(line, covering)
+      }
+    }
+  }
+  const mutations = [...testMethodsPerLine.keys()].flatMap(line => [
+    mutationAt(line),
+    mutationAt(line),
+  ])
+  return { mutations, testMethodsPerLine }
+}
 
 const isValidColoring = (
   coloring: ReadonlyArray<number>,
@@ -405,6 +443,105 @@ describe('solveColoring', () => {
     expect(result.coloring).toEqual(dsaturColoring)
     expect(result.coloring).not.toBe(dsaturColoring)
   })
+
+  it('given a proof that needs more nodes than its budget when solving then keeps the DSATUR coloring and reports the budget as exhausted', () => {
+    // Arrange — proving M_4 has no 3-coloring takes far more than one node.
+    const adjacency = buildMycielskiAdjacency()
+    const dsaturColoring = [0, 1, 0, 1, 0, 2, 3, 2, 3, 2, 4]
+
+    // Act
+    const result = solveColoring({
+      adjacency,
+      n: MYCIELSKI_M4_NUM_VERTICES,
+      lowerBound: 2,
+      dsaturColors: 5,
+      witness: [],
+      dsaturColoring,
+      nodeBudget: 1,
+    })
+
+    // Assert
+    expect(result.exhausted).toBe(true)
+    expect(result.optimal).toBe(false)
+    expect(result.lowerBound).toBe(2)
+    expect(result.coloring).toEqual(dsaturColoring)
+  })
+
+  it('given a budget of exactly the nodes the proof needs when solving then the result is optimal and the budget is not exhausted', () => {
+    // Arrange — one vertex, lo=0, hi=1: refuting k=0 visits a single node.
+    const input = baseInput({ lowerBound: 0, nodeBudget: 1 })
+
+    // Act
+    const result = solveColoring(input)
+
+    // Assert
+    expect(result.exhausted).toBe(false)
+    expect(result.optimal).toBe(true)
+    expect(result.lowerBound).toBe(1)
+  })
+
+  it('given a budget one node short of the proof when solving then the lower bound is not raised on an unfinished search', () => {
+    // Arrange — the same single-node refutation, with no node to spend.
+    const input = baseInput({ lowerBound: 0, nodeBudget: 0 })
+
+    // Act
+    const result = solveColoring(input)
+
+    // Assert
+    expect(result.exhausted).toBe(true)
+    expect(result.optimal).toBe(false)
+    expect(result.lowerBound).toBe(0)
+  })
+
+  it('given a search that finishes within its budget when solving then the budget is not reported exhausted', () => {
+    // Arrange
+    const adjacency: number[][] = [
+      [1, 2],
+      [0, 2],
+      [0, 1],
+    ]
+
+    // Act
+    const result = solveColoring({
+      adjacency,
+      n: 3,
+      lowerBound: 2,
+      dsaturColors: 3,
+      witness: [],
+      dsaturColoring: [0, 1, 2],
+    })
+
+    // Assert
+    expect(result.exhausted).toBe(false)
+  })
+
+  it('given a coverage-shaped graph whose optimality proof is out of reach when solving without a budget then the default budget ends the search', () => {
+    // Arrange — 104 mutations over 52 lines and 12 tests, each test covering
+    // a prefix of two methods. DSATUR needs 40 groups against a lower bound
+    // of 36; unbounded, this search ran for minutes without an answer.
+    const { mutations, testMethodsPerLine } = coverageShapedGraph()
+    const { groups, lowerBound, internals } = groupMutationsWithInternals(
+      mutations,
+      testMethodsPerLine
+    )
+
+    // Act
+    const result = solveColoring({
+      adjacency: internals.adjacency,
+      n: mutations.length,
+      lowerBound,
+      dsaturColors: groups.length,
+      witness: internals.witness,
+      dsaturColoring: internals.coloring,
+    })
+
+    // Assert
+    expect(groups.length).toBeGreaterThan(lowerBound)
+    expect(result.exhausted).toBe(true)
+    expect(result.optimal).toBe(false)
+    expect(isValidColoring(result.coloring, internals.adjacency)).toBe(true)
+    expect(new Set(result.coloring).size).toBeLessThanOrEqual(groups.length)
+  })
 })
 
 describe('tryKColoring — DSATUR selection is deterministic', () => {
@@ -563,7 +700,41 @@ describe('decideExactOutcome', () => {
     coloring: [0, 1],
     lowerBound: 2,
     optimal: true,
+    exhausted: false,
     ...overrides,
+  })
+
+  it('given an exhausted budget and no smaller coloring when deciding then keeps DSATUR and says the search stopped', () => {
+    // Arrange
+    const exact = baseExact({ optimal: false, exhausted: true })
+
+    // Act
+    const decision = decideExactOutcome(exact, 2)
+
+    // Assert
+    expect(decision).toEqual({
+      useGroups: 'dsatur',
+      suffix: ' — exact: search budget reached, DSATUR grouping kept',
+    })
+  })
+
+  it('given an exhausted budget after a smaller coloring was found when deciding then prefers exact and says it is not proven optimal', () => {
+    // Arrange
+    const exact = baseExact({
+      coloring: [1, 0, 1],
+      optimal: false,
+      exhausted: true,
+    })
+
+    // Act
+    const decision = decideExactOutcome(exact, 4)
+
+    // Assert
+    expect(decision).toEqual({
+      useGroups: 'exact',
+      suffix:
+        ' — exact: improved by 2 deploy(s), search budget reached before proving it optimal',
+    })
   })
 
   it('given an exact result with strictly fewer colors than DSATUR when deciding then prefers exact with the improved suffix', () => {

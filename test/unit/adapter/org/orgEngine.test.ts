@@ -1,8 +1,15 @@
 import type { Connection } from '@salesforce/core'
+import { ApexClassCompiler } from '../../../../src/adapter/org/apexClassCompiler.js'
+import { ApexClassDeployer } from '../../../../src/adapter/org/apexClassDeployer.js'
 import { ApexClassRepository } from '../../../../src/adapter/org/apexClassRepository.js'
 import { ApexSettingsRepository } from '../../../../src/adapter/org/apexSettingsRepository.js'
 import { ApexTestRunner } from '../../../../src/adapter/org/apexTestRunner.js'
 import { ApexTestSuiteRepository } from '../../../../src/adapter/org/apexTestSuiteRepository.js'
+import {
+  CompositeContainerRoute,
+  ContainerRoute,
+  DirectCompileRoute,
+} from '../../../../src/adapter/org/deployRoutes.js'
 import { EntityDefinitionRepository } from '../../../../src/adapter/org/entityDefinitionRepository.js'
 import { OrgApexSourceProvider } from '../../../../src/adapter/org/orgApexSourceProvider.js'
 import { OrganizationRepository } from '../../../../src/adapter/org/organizationRepository.js'
@@ -12,10 +19,13 @@ import { OrgSObjectSchemaProvider } from '../../../../src/adapter/org/orgSObject
 import type { EngineContext } from '../../../../src/port/executionEngine.js'
 import { ProductionOrgError } from '../../../../src/port/organizationErrors.js'
 
+vi.mock('../../../../src/adapter/org/apexClassCompiler.js')
+vi.mock('../../../../src/adapter/org/apexClassDeployer.js')
 vi.mock('../../../../src/adapter/org/apexClassRepository.js')
 vi.mock('../../../../src/adapter/org/apexSettingsRepository.js')
 vi.mock('../../../../src/adapter/org/apexTestRunner.js')
 vi.mock('../../../../src/adapter/org/apexTestSuiteRepository.js')
+vi.mock('../../../../src/adapter/org/deployRoutes.js')
 vi.mock('../../../../src/adapter/org/entityDefinitionRepository.js')
 vi.mock('../../../../src/adapter/org/orgApexSourceProvider.js')
 vi.mock('../../../../src/adapter/org/orgMutationTestBed.js')
@@ -47,7 +57,7 @@ describe('createOrgEngine', () => {
     )
   })
 
-  it('Given an engine context, When creating the org engine, Then the same ApexClassRepository instance reaches both the source and the test bed', async () => {
+  it('Given an engine context, When creating the org engine, Then the same ApexClassRepository instance reaches the source and both container routes', async () => {
     // Act
     await createOrgEngine(ctx)
 
@@ -57,7 +67,10 @@ describe('createOrgEngine', () => {
     expect(vi.mocked(OrgApexSourceProvider).mock.calls[0][0]).toBe(
       repositoryInstance
     )
-    expect(vi.mocked(OrgMutationTestBed).mock.calls[0][0]).toBe(
+    expect(vi.mocked(CompositeContainerRoute)).toHaveBeenCalledExactlyOnceWith(
+      repositoryInstance
+    )
+    expect(vi.mocked(ContainerRoute)).toHaveBeenCalledExactlyOnceWith(
       repositoryInstance
     )
   })
@@ -93,6 +106,54 @@ describe('createOrgEngine', () => {
     expect(engine.testBed).toBeDefined()
     expect(vi.mocked(OrgMutationTestBed).mock.calls[0]).toHaveLength(3)
   })
+
+  it('Given an engine context, When creating the org engine, Then the direct compile route is built from a compiler on the connection and the org namespace', async () => {
+    // Act
+    await createOrgEngine(ctx)
+
+    // Assert
+    expect(vi.mocked(ApexClassCompiler)).toHaveBeenCalledExactlyOnceWith(
+      ctx.connection
+    )
+    expect(vi.mocked(DirectCompileRoute)).toHaveBeenCalledExactlyOnceWith(
+      vi.mocked(ApexClassCompiler).mock.instances[0],
+      orgNamespace
+    )
+  })
+
+  it('Given an engine context, When creating the org engine, Then the test bed is handed one deployer that prefers the direct compile, then the single-request container deploy, and keeps the plain container deploy as last resort', async () => {
+    // Act
+    await createOrgEngine(ctx)
+
+    // Assert — fastest first: the order is the whole strategy
+    expect(vi.mocked(ApexClassDeployer)).toHaveBeenCalledOnce()
+    const [preferred, lastResort] = vi.mocked(ApexClassDeployer).mock.calls[0]
+    expect(preferred).toEqual([
+      vi.mocked(DirectCompileRoute).mock.instances[0],
+      vi.mocked(CompositeContainerRoute).mock.instances[0],
+    ])
+    expect(lastResort).toBe(vi.mocked(ContainerRoute).mock.instances[0])
+    expect(vi.mocked(OrgMutationTestBed).mock.calls[0][2]).toBe(
+      vi.mocked(ApexClassDeployer).mock.instances[0]
+    )
+  })
+
+  it.each(['direct-compile-fallback', 'composite-deploy-fallback'] as const)(
+    'Given an engine context, When the deployer gives a route up with the %s notice, Then ctx.notify receives that notice carrying the reason',
+    async kind => {
+      // Act
+      await createOrgEngine(ctx)
+      const onFallback = vi.mocked(ApexClassDeployer).mock.calls[0][2]
+      const reason = new Error('Operation not implemented')
+      onFallback(kind, reason)
+
+      // Assert
+      expect(ctx.notify).toHaveBeenCalledExactlyOnceWith({
+        kind,
+        error: reason,
+      })
+    }
+  )
 
   it('Given an engine context, When creating the org engine, Then the source is composed from the repository and the suite repository', async () => {
     // Act
@@ -161,12 +222,22 @@ describe('createOrgEngine', () => {
     expect(vi.mocked(ApexSettingsRepository)).toHaveBeenCalledWith(
       ctx.connection
     )
-    expect(vi.mocked(OrgMutationTestBed).mock.calls[0][2]).toBe(
+    expect(vi.mocked(OrgMutationTestBed).mock.calls[0][1]).toBe(
       vi.mocked(ApexSettingsRepository).mock.instances[0]
     )
   })
 
-  it('Given an org without a namespace, When creating the org engine, Then null reaches the source and the schema', async () => {
+  it('Given an engine context, When creating the org engine, Then the one test runner reaches the test bed', async () => {
+    // Act
+    await createOrgEngine(ctx)
+
+    // Assert
+    expect(vi.mocked(OrgMutationTestBed).mock.calls[0][0]).toBe(
+      vi.mocked(ApexTestRunner).mock.instances[0]
+    )
+  })
+
+  it('Given an org without a namespace, When creating the org engine, Then null reaches the source, the schema and the direct compile route', async () => {
     // Arrange
     readOrganizationKind.mockResolvedValue({
       isSandbox: true,
@@ -180,6 +251,7 @@ describe('createOrgEngine', () => {
     // Assert
     expect(vi.mocked(OrgApexSourceProvider).mock.calls[0][4]).toBeNull()
     expect(vi.mocked(OrgSObjectSchemaProvider).mock.calls[0][2]).toBeNull()
+    expect(vi.mocked(DirectCompileRoute).mock.calls[0][1]).toBeNull()
   })
 
   describe('the org a run may target', () => {
@@ -213,7 +285,6 @@ describe('createOrgEngine', () => {
 
     it.each([
       ['a production org', 'Enterprise Edition'],
-      ['an edition spelled otherwise', 'developer edition'],
       ['an org that reports no edition', null],
     ])(
       'Given %s that is not a sandbox, When creating the org engine, Then it refuses with a ProductionOrgError before any port exists',

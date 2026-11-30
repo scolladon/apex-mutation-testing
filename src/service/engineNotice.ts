@@ -44,6 +44,8 @@ const truncateForDisplay = (value: string, maxLength: number): string => {
 export const renderOrgDetail = (detail: string): string =>
   truncateForDisplay(sanitizeForDisplay(detail), MAX_ORG_ERROR_DETAIL_LENGTH)
 
+// Every fallback notice reads alike: one sentence of the bundle, carrying the
+// reason the org gave.
 // Uses spinner.pause, not the start/stop pair announceSkips relies on:
 // oclif's stop() no-ops when no task is running, and start() replaces the
 // current task without stopping it, so that idiom would silently swallow a
@@ -51,17 +53,19 @@ export const renderOrgDetail = (detail: string): string =>
 // active. The reason is org/network-controlled and unbounded — sanitized
 // the same way as the compile-diagnosis path, then length-bounded, before it
 // reaches the injected output sink.
-const renderSyncTransportFallback = (
-  notice: Extract<EngineNotice, { kind: 'sync-transport-fallback' }>,
-  spinner: Spinner,
-  messages: Messages<string>,
-  sink: OutputSink
-): void => {
-  spinner.pause(() => {
-    const reason = renderOrgDetail(notice.error.message)
-    sink(`${messages.getMessage('info.syncTransportFallback', [reason])}\n`)
-  })
-}
+const renderFallback =
+  (messageKey: string) =>
+  (
+    notice: { error: Error },
+    spinner: Spinner,
+    messages: Messages<string>,
+    sink: OutputSink
+  ): void => {
+    spinner.pause(() => {
+      const reason = renderOrgDetail(notice.error.message)
+      sink(`${messages.getMessage(messageKey, [reason])}\n`)
+    })
+  }
 
 // Reuses renderOrgDetail for both the joined type names and the error
 // message: both are org-supplied (the names come from a describe/query
@@ -109,7 +113,9 @@ type NoticeRenderers = {
 }
 
 const NOTICE_RENDERERS: NoticeRenderers = {
-  'sync-transport-fallback': renderSyncTransportFallback,
+  'sync-transport-fallback': renderFallback('info.syncTransportFallback'),
+  'direct-compile-fallback': renderFallback('info.directCompileFallback'),
+  'composite-deploy-fallback': renderFallback('info.compositeDeployFallback'),
   'type-resolution-degraded': renderTypeResolutionDegraded,
 }
 

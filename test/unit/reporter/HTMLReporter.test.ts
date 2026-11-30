@@ -490,6 +490,25 @@ describe('HTMLReporter', () => {
       expect(realpath).toHaveBeenCalled()
     })
 
+    it('Given a report directory outside the working directory, When it is checked before the run, Then it is refused with the sentence the report itself would be refused with, and nothing is written', async () => {
+      // Arrange
+      const cwd = path.resolve(process.cwd())
+
+      // Act & Assert
+      await expect(sut.assertReportDirAllowed('/tmp')).rejects.toThrow(
+        `Report directory '/tmp' resolves outside the current working directory (${cwd}). Refusing to write reports outside the project root.`
+      )
+      expect(writeFile).not.toHaveBeenCalled()
+    })
+
+    it('Given a report directory inside the working directory, When it is checked before the run, Then it is accepted and nothing is written', async () => {
+      // Act & Assert
+      await expect(
+        sut.assertReportDirAllowed('reports')
+      ).resolves.toBeUndefined()
+      expect(writeFile).not.toHaveBeenCalled()
+    })
+
     it('Then rejects outputDir outside the current working directory', async () => {
       // Arrange — Sec-F2: defence against arbitrary file write. Assert the
       // whole rendered sentence, not a fragment: the later realpath stage

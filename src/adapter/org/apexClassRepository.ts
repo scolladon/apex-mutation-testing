@@ -32,9 +32,8 @@ const MAX_CONCURRENT_IDENTITY_QUERIES = 25
 
 // A named projection is load-bearing here (RefMetadataComponentNamespace is
 // consumed downstream), and naming it also avoids the describe round-trip an
-// unprojected find resolves through — see readCandidates/readBodyCandidates
-// below for the other two queries this repository projects for the same
-// reason.
+// unprojected find resolves through — see readBodyCandidates below for the
+// other query this repository projects for the same reason.
 const DEPENDENCY_PROJECTION = [
   'Id',
   'RefMetadataComponentType',
@@ -42,13 +41,88 @@ const DEPENDENCY_PROJECTION = [
   'RefMetadataComponentNamespace',
 ]
 
-const CANDIDATE_PROJECTION = ['NamespacePrefix', 'ManageableState']
 const BODY_CANDIDATE_PROJECTION = [
   'Id',
   'Body',
   'NamespacePrefix',
   'ManageableState',
 ]
+
+// A deploy submitted in one composite request: its three records cost one
+// round-trip instead of three and are created all or none.
+const CONTAINER_REFERENCE = 'container'
+const MEMBER_REFERENCE = 'member'
+const REQUEST_REFERENCE = 'request'
+const CONTAINER_ID_REFERENCE = `@{${CONTAINER_REFERENCE}.id}`
+// What the org answers for every step other than the one it refused.
+const PROCESSING_HALTED = 'PROCESSING_HALTED'
+
+interface CompositeError {
+  errorCode: string
+  message: string
+}
+
+interface CompositeSubresponse {
+  referenceId: string
+  // The created record on success, the list of errors on refusal.
+  body: { id?: string } | CompositeError[]
+}
+
+interface CompositeResult {
+  compositeResponse: CompositeSubresponse[]
+}
+
+// The org refused one step of a deploy submission. Carries that step's own
+// code and message, as the single-record create rejects with.
+class DeploySubmissionRefusedError extends Error {
+  constructor(
+    public readonly errorCode: string,
+    message: string
+  ) {
+    super(message)
+    this.name = 'DeploySubmissionRefusedError'
+  }
+}
+
+const createRecord = (
+  toolingPath: string,
+  sObjectType: string,
+  referenceId: string,
+  body: Record<string, unknown>
+) => ({
+  method: 'POST',
+  url: `${toolingPath}/sobjects/${sObjectType}`,
+  referenceId,
+  body,
+})
+
+// The three records of one deploy, the member and the request pointing at the
+// container created just before them in the same request.
+const deploySubmission = (
+  toolingPath: string,
+  apexClass: ApexClass,
+  testPolicy: RestorePolicy
+) => [
+  createRecord(toolingPath, 'MetadataContainer', CONTAINER_REFERENCE, {
+    Name: `MutationTest_${Date.now()}`,
+  }),
+  createRecord(toolingPath, 'ApexClassMember', MEMBER_REFERENCE, {
+    MetadataContainerId: CONTAINER_ID_REFERENCE,
+    ContentEntityId: apexClass.Id,
+    Body: apexClass.Body,
+  }),
+  createRecord(toolingPath, 'ContainerAsyncRequest', REQUEST_REFERENCE, {
+    IsCheckOnly: false,
+    MetadataContainerId: CONTAINER_ID_REFERENCE,
+    IsRunTests: testPolicy === RUN_TESTS,
+  }),
+]
+
+// A deploy the org has accepted and not yet completed.
+export interface DeploySubmission {
+  containerId: string
+  requestId: string
+}
 
 export interface ApexClassBodyCandidate extends ApexClassCandidate {
   Id: string
@@ -116,30 +190,16 @@ export class ApexClassRepository {
     }
   }
 
+  // The candidate rows of one bare class name, across every namespace, with
+  // the fields a mutation run needs once a candidate is selected.
   // No namespace or ManageableState predicate: either filter would make a
   // managed class and a genuinely absent class both come back as zero rows,
   // collapsing the very distinction a discriminated verdict exists to
-  // preserve. Classification happens in memory, over every candidate row
-  // this bare name returns across every namespace.
-  // Guards the sink rather than trusting a caller's name to always be
-  // truthy: jsforce drops a predicate whose value is undefined, which would
-  // turn this into an unfiltered org-wide read — the first mutable row of
-  // the whole org, handed back as if it were the requested class.
-  public async readCandidates(name: string): Promise<ApexClassCandidate[]> {
-    if (!name) {
-      return []
-    }
-    return (await this.connection.tooling
-      .sobject('ApexClass')
-      .find({ Name: assertSoqlLiteralSafe(name) }, CANDIDATE_PROJECTION)
-      .execute()) as unknown as ApexClassCandidate[]
-  }
-
-  // Same candidate set as readCandidates, with the fields a mutation run
-  // needs once a candidate is actually selected. A managed row's Body reads
-  // back as the literal string "(hidden)", but that hazard cannot reach the
-  // parser here: the row count is bounded to one per namespace and an
-  // `installed` row is excluded by state before any body is used.
+  // preserve. Classification happens in memory, over every row returned.
+  // A managed row's Body reads back as the literal string "(hidden)", but
+  // that hazard cannot reach the parser here: the row count is bounded to one
+  // per namespace and an `installed` row is excluded by state before any body
+  // is used.
   // Guards the sink rather than trusting a caller's name to always be
   // truthy: jsforce drops a predicate whose value is undefined, which would
   // turn this into an unfiltered org-wide read — the first mutable row of
@@ -157,7 +217,7 @@ export class ApexClassRepository {
       .execute()) as unknown as ApexClassBodyCandidate[]
   }
 
-  // No namespace pin here, matching readCandidates/readBodyCandidates above,
+  // No namespace pin here, matching readBodyCandidates above,
   // and no `ManageableState` predicate either: either filter would make a
   // managed class and a nonexistent class both come back as zero rows,
   // destroying the not-found / not-accessible distinction this query exists
@@ -245,6 +305,85 @@ export class ApexClassRepository {
       // If the delete fails, Salesforce reaps the MetadataContainer after 24h.
       this.deleteContainer(containerId)
     }
+  }
+
+  // Container, member and deploy request in one composite round-trip, all or
+  // none: a refused step rolls the others back, so nothing is left to clean.
+  // It only submits — completeDeploy waits for the outcome — so a caller can
+  // tell a submission that did not go through, which says nothing about the
+  // class, from a deploy the org has taken and then failed.
+  public async submitInOneRequest(
+    apexClass: ApexClass,
+    testPolicy: RestorePolicy = RUN_TESTS
+  ): Promise<DeploySubmission> {
+    const toolingPath = `/services/data/v${this.connection.getApiVersion()}/tooling`
+    const { compositeResponse } =
+      await this.connection.tooling.request<CompositeResult>({
+        method: 'POST',
+        url: `${toolingPath}/composite`,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          allOrNone: true,
+          compositeRequest: deploySubmission(
+            toolingPath,
+            apexClass,
+            testPolicy
+          ),
+        }),
+      })
+    this.assertSubmissionAccepted(compositeResponse)
+    return this.submissionOf(compositeResponse)
+  }
+
+  // Waits for a submitted deploy and releases its container whatever the
+  // outcome, as the three-request deploy does.
+  public async completeDeploy({ containerId, requestId }: DeploySubmission) {
+    try {
+      return await this.awaitSuccessfulDeploy(requestId)
+    } finally {
+      this.deleteContainer(containerId)
+    }
+  }
+
+  // Only the refused step says why: every other one reports
+  // PROCESSING_HALTED, which is the rollback, not the cause.
+  private assertSubmissionAccepted(responses: CompositeSubresponse[]): void {
+    const cause = responses
+      .flatMap(({ body }) => (Array.isArray(body) ? body : []))
+      .find(error => error.errorCode !== PROCESSING_HALTED)
+    if (cause) {
+      throw new DeploySubmissionRefusedError(cause.errorCode, cause.message)
+    }
+  }
+
+  private submissionOf(responses: CompositeSubresponse[]): DeploySubmission {
+    return {
+      containerId: this.createdId(
+        responses,
+        CONTAINER_REFERENCE,
+        'MetadataContainer'
+      ),
+      requestId: this.createdId(
+        responses,
+        REQUEST_REFERENCE,
+        'ContainerAsyncRequest'
+      ),
+    }
+  }
+
+  private createdId(
+    responses: CompositeSubresponse[],
+    referenceId: string,
+    sObjectType: string
+  ): string {
+    const body = responses.find(
+      response => response.referenceId === referenceId
+    )?.body
+    const id = Array.isArray(body) ? undefined : body?.id
+    if (!id) {
+      throw new Error(`${sObjectType} did not return an ID`)
+    }
+    return id
   }
 
   private async createContainer(): Promise<string> {

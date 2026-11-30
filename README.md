@@ -176,11 +176,30 @@ A `@TestSetup` method can't be re-run on its own — Salesforce only executes it
 
 Asynchronous test runs draw on the org's `DailyAsyncApexTests` limit (500 per rolling 24h). A mutation testing campaign is inherently test-run-heavy — one run per mutation group, plus the baseline — so a perimeter scoped to a single Apex class can exhaust that limit within a single run. There is no synchronous counterpart limit, and while the async limit is exhausted, `sf apex run test` fails **org-wide**, for every class, with `UNKNOWN_EXCEPTION` — a failure mode that reads as a plugin bug, not a quota.
 
-To avoid that, a run whose payload names exactly one Apex class — including the baseline, whenever the mutation perimeter resolves to a single class — goes through the synchronous Tooling resource instead of the asynchronous one, always. A perimeter naming two or more classes stays asynchronous. Class count is the whole predicate: there's no method-count cap and no duration estimate, and no flag to turn this on or off.
+To avoid that, a run whose payload names exactly one Apex class — including the baseline, whenever the mutation perimeter resolves to a single class — goes through the synchronous Tooling resource instead of the asynchronous one, always. There's no method-count cap and no flag to turn this on or off.
+
+A mutant covered by tests from several classes is run as one synchronous call per class, one after the other, when the baseline timed those tests at one second or less in total; the run stops at the first class that fails. Longer test sets, and the baseline of a perimeter naming two or more classes, stay on one asynchronous run: it executes its classes in parallel, which the synchronous resource cannot do — it takes one class per call and refuses a second run while one is in flight. Measured on a scratch org, such a mutant's run went from about 11 s to about 1 s.
 
 On a class covered by a single test class, this means the **entire** run — baseline and every mutant — costs **zero** `DailyAsyncApexTests` units. Measured against a real org: 12 synchronous runs consumed zero async units, while 3 asynchronous runs consumed exactly 3.
 
-Synchronous execution requires the **View Setup** user permission, which the asynchronous path never needed. If your org user permanently lacks it, the plugin pays exactly one wasted synchronous round-trip for the whole campaign, then skips the synchronous attempt for every later single-class run — the baseline and each mutant — falling back straight to the asynchronous transport. A transient failure (a lock contention, a momentary 503) is retried on the synchronous transport on the next call instead, since it can recover on its own. Either way, the plugin reports the reason only once, the first time it happens, rather than on every fallback.
+Synchronous execution requires the **View Setup** user permission, which the asynchronous path never needed. If your org user permanently lacks it, the plugin pays exactly one wasted synchronous round-trip for the whole campaign, then skips the synchronous attempt for every later run — the baseline and each mutant — falling back straight to the asynchronous transport. A transient failure (a lock contention, a momentary 503) is retried on the synchronous transport on the next call instead, since it can recover on its own. Either way, the plugin reports the reason only once, the first time it happens, rather than on every fallback.
+
+### Deploy Routes
+
+Each mutant has to be saved on the org before its tests run. The plugin tries three ways of doing that, fastest first, and uses the first one the org serves:
+
+1. **Direct compilation.** One synchronous call to the Apex SOAP API's `compileClasses`, which compiles and saves the class and reports a compile error with the same line, column and message. Measured on a Developer Edition org, a deploy went from 2.5 s and nine API calls to 0.8 s and one; on a scratch org, whose container deploys are quicker, from 1.3 s to 0.9 s.
+2. **A metadata container deploy submitted in one request.** The container, the class and the deploy request are created together, then the deploy is polled until it completes.
+3. **A metadata container deploy submitted one record per request.** What every version of the plugin has done, and what every backend serves.
+
+A compile error is the answer about that mutant, whichever route it came from: no other route is tried. A route is only given up when the org cannot be reached that way at all (a backend without the Apex SOAP API or without the composite resource, a refused request). The plugin then says so once and skips that route for the rest of the run.
+
+Direct compilation is passed over in two cases, which go straight to a container deploy:
+
+- **The class under test belongs to another namespace than the org's own** (an unlocked package with a namespace, for instance). A direct compile names its class by the source alone, which the org resolves in its own namespace, so such a class is always deployed by its Id.
+- **The final rollback**, which names whether the tests should run.
+
+The compile check before the baseline takes the same route as the mutants, so the time estimate reflects it.
 
 ### Local Execution With aer
 
@@ -410,7 +429,7 @@ Run multiple independent mutations in a single deployment + test run by passing 
 
 1. **Lower-bound clique** — for every test method, gather the mutations it covers; the largest such set is a clique in the conflict graph and a free lower bound on the chromatic number.
 2. **DSATUR** — pre-color the witness clique, then partition the remaining mutations with the strongest polynomial-time graph-coloring heuristic (Brélaz 1979). Two mutations share a group iff their covering tests are pairwise disjoint.
-3. **Exact backtracking coloring** — binary-search for the chromatic number using DSATUR-style backtracking, seeded by the witness clique. Confirms DSATUR was already optimal or finds a strictly smaller partition. No external solver, no runtime dependency — pure TypeScript.
+3. **Exact backtracking coloring** — binary-search for the chromatic number using DSATUR-style backtracking, seeded by the witness clique. Confirms DSATUR was already optimal or finds a strictly smaller partition. The search is capped by a fixed work budget: when it runs out, the best grouping found so far is used and the plan line says so. No external solver, no runtime dependency — pure TypeScript.
 
 Each group is then deployed once and its union of covering tests run once; per-method test outcomes are reverse-mapped back to individual mutations. This reduces the number of Tooling-API class updates and async test-run kickoffs (the network-bound dominant cost) without changing test execution time. Off by default.
 
