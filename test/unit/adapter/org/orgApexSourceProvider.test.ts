@@ -73,6 +73,51 @@ describe('OrgApexSourceProvider', () => {
       expect(result).toEqual({ kind: 'mutable' })
     })
 
+    it('Given an own-namespace candidate without ManageableState, When assessTargetClass, Then resolves mutable', async () => {
+      // Arrange
+      readBodyCandidatesMock.mockResolvedValueOnce([
+        { NamespacePrefix: 'namespaced' },
+      ])
+
+      // Act
+      const result = await sut.assessTargetClass('Mutation')
+
+      // Assert
+      expect(result).toEqual({ kind: 'mutable' })
+    })
+
+    it('Given a foreign qualified candidate without ManageableState, When assessTargetClass, Then resolves not-mutable', async () => {
+      // Arrange
+      readBodyCandidatesMock.mockResolvedValueOnce([
+        { NamespacePrefix: 'probens' },
+      ])
+
+      // Act
+      const result = await sut.assessTargetClass('probens.FieldValueComparator')
+
+      // Assert
+      expect(result).toEqual({
+        kind: 'not-mutable',
+        states: ['none reported'],
+      })
+    })
+
+    it('Given a foreign bare candidate without ManageableState, When assessTargetClass, Then resolves not-mutable', async () => {
+      // Arrange
+      readBodyCandidatesMock.mockResolvedValueOnce([
+        { NamespacePrefix: 'probens' },
+      ])
+
+      // Act
+      const result = await sut.assessTargetClass('FieldValueComparator')
+
+      // Assert
+      expect(result).toEqual({
+        kind: 'not-mutable',
+        states: ['none reported'],
+      })
+    })
+
     it('Given no candidate rows, When assessTargetClass, Then resolves not-found', async () => {
       // Arrange
       readBodyCandidatesMock.mockResolvedValueOnce([])
@@ -291,6 +336,22 @@ describe('OrgApexSourceProvider', () => {
   })
 
   describe('readClass', () => {
+    it('Given an own-namespace candidate without ManageableState, When readClass, Then resolves that candidate', async () => {
+      // Arrange
+      const candidate = {
+        Id: '01p000000000010',
+        Body: 'class Mutation {}',
+        NamespacePrefix: 'namespaced',
+      }
+      readBodyCandidatesMock.mockResolvedValueOnce([candidate])
+
+      // Act
+      const result = await sut.readClass('Mutation')
+
+      // Assert
+      expect(result).toBe(candidate)
+    })
+
     it('Given a mutable candidate, When readClass, Then resolves the selected candidate', async () => {
       // Arrange
       const candidate = {
@@ -1603,6 +1664,83 @@ describe('OrgApexSourceProvider', () => {
     })
 
     describe('mutability', () => {
+      it('should resolve with an empty skipped list when an own-namespace row carries no ManageableState', async () => {
+        // Arrange
+        readIdentitiesMock.mockResolvedValueOnce([
+          {
+            Id: '01p000000000011',
+            Name: 'MutationTest',
+            NamespacePrefix: ORG_NAMESPACE,
+          },
+        ])
+
+        // Act
+        const result = await sut.assessPerimeter(['MutationTest'])
+
+        // Assert
+        expect(result.skipped).toEqual([])
+      })
+
+      it('should resolve a no-namespace row without ManageableState as accessible on a no-namespace org', async () => {
+        // Arrange
+        const nullOrgSut = new OrgApexSourceProvider(
+          {
+            readBodyCandidates: readBodyCandidatesMock,
+            readIdentities: readIdentitiesMock,
+            getApexClassDependencies: getApexClassDependenciesMock,
+          } as unknown as ApexClassRepository,
+          {
+            readMembers: readMembersMock,
+            readExistingSuiteNames: readExistingSuiteNamesMock,
+          } as unknown as ApexTestSuiteRepository,
+          {
+            readByDeveloperNames: readByDeveloperNamesMock,
+          } as unknown as EntityDefinitionRepository,
+          notifyMock,
+          null
+        )
+        readIdentitiesMock.mockResolvedValueOnce([
+          {
+            Id: '01p000000000012',
+            Name: 'FieldValueComparatorTest',
+            NamespacePrefix: null,
+          },
+        ])
+
+        // Act
+        const result = await nullOrgSut.assessPerimeter([
+          'FieldValueComparatorTest',
+        ])
+
+        // Assert
+        expect(result.skipped).toEqual([])
+        expect(result.resolutions[0].displayName).toBe(
+          'FieldValueComparatorTest'
+        )
+      })
+
+      it.each([['ArgumentTest'], ['mockery.ArgumentTest']])(
+        'should resolve %s as not-accessible when the only row is foreign and carries no ManageableState',
+        async entry => {
+          // Arrange
+          readIdentitiesMock.mockResolvedValueOnce([
+            {
+              Id: '01p000000000013',
+              Name: 'ArgumentTest',
+              NamespacePrefix: 'mockery',
+            },
+          ])
+
+          // Act
+          const result = await sut.assessPerimeter([entry])
+
+          // Assert
+          expect(result.skipped).toEqual([
+            { className: entry, reason: 'not-accessible' },
+          ])
+        }
+      )
+
       it('should resolve with an empty skipped list when an own-namespace released row is mutable', async () => {
         // Arrange — MutationTest as reported by dev-namespaced: released and
         // carrying the org's own namespace, the acceptance command's own case.
@@ -1644,8 +1782,8 @@ describe('OrgApexSourceProvider', () => {
       })
 
       it('should resolve with a not-accessible verdict when a row carries a null ManageableState', async () => {
-        // Arrange — an unrecognised/absent state fails closed; this is also
-        // the shape a local `aer` backend produces, since it omits the field.
+        // Arrange — a present `null` fails closed; it is distinct from an
+        // absent key, which is judged by namespace instead.
         readIdentitiesMock.mockResolvedValueOnce([
           {
             Id: '01p000000000006',

@@ -23,10 +23,7 @@ import type {
   ApexClassCandidate,
   TargetClassSelection,
 } from './apexClassMutability.js'
-import {
-  isMutableApexClass,
-  selectMutableClass,
-} from './apexClassMutability.js'
+import { isMutableIn, selectMutableClass } from './apexClassMutability.js'
 import type {
   ApexClassBodyCandidate,
   ApexClassRepository,
@@ -47,11 +44,11 @@ import {
   toApexClassTypeName,
 } from './orgTypeNames.js'
 
-// Absent is a verdict, not an exception: the local `aer` backend may not
-// populate ManageableState at all, and the message must say so readably
-// rather than printing `null`.
+// Absent is a verdict, not an exception: the local `aer` backend's ApexClass
+// rows carry no ManageableState key, and a refused row must say so readably
+// rather than printing `undefined`.
 const NO_STATE_REPORTED = 'none reported'
-const observedState = (state: string | null): string =>
+const observedState = (state: ApexClassCandidate['ManageableState']): string =>
   state ?? NO_STATE_REPORTED
 
 // Deduped: several non-mutable rows commonly share one ManageableState (e.g.
@@ -151,7 +148,11 @@ export class OrgApexSourceProvider implements ApexSourceProvider {
           )
     // A qualifier names the namespace that owns this lookup; absent one, the
     // org's own does.
-    return selectMutableClass(scoped, ref.namespace ?? this.orgNamespace)
+    return selectMutableClass(
+      scoped,
+      ref.namespace ?? this.orgNamespace,
+      isMutableIn(this.orgNamespace)
+    )
   }
 
   public async assessTargetClass(name: string): Promise<TargetClassVerdict> {
@@ -336,7 +337,7 @@ export class OrgApexSourceProvider implements ApexSourceProvider {
   // foreign — a bare perimeter entry naming one of them is not merely
   // "not-accessible" (a dead end), it is missing only the namespace
   // qualifier, which the caller can supply and re-run *and have it work*.
-  // That last part is the reason for the isMutableApexClass guard: a foreign
+  // That last part is the reason for the mutability guard: a foreign
   // row this org cannot modify (e.g. a closed managed package) would still
   // fail under its qualified spelling, so it is not-accessible, not
   // not-qualified — mirroring selectMutableClass, which filters mutable
@@ -347,13 +348,14 @@ export class OrgApexSourceProvider implements ApexSourceProvider {
     rows: readonly {
       identity: ApexClassIdentity
       resolution: TestClassResolution
-    }[]
+    }[],
+    isMutable: (row: ApexClassCandidate) => boolean
   ): Set<string> {
     return new Set(
       rows
         .filter(
           ({ identity, resolution }) =>
-            isMutableApexClass(identity) &&
+            isMutable(identity) &&
             // Stryker disable next-line MethodExpression: structurally
             // unreachable — any mutable row whose bare name is in its own
             // lookupKeys is already in the unconditionally-built
@@ -410,10 +412,14 @@ export class OrgApexSourceProvider implements ApexSourceProvider {
         ).toLowerCase(),
       ])
     )
-    const withheldBareNames = OrgApexSourceProvider.withheldBareNames(rows)
+    const isMutable = isMutableIn(this.orgNamespace)
+    const withheldBareNames = OrgApexSourceProvider.withheldBareNames(
+      rows,
+      isMutable
+    )
     const accessible = new Set(
       rows
-        .filter(({ identity }) => isMutableApexClass(identity))
+        .filter(({ identity }) => isMutable(identity))
         .flatMap(({ resolution }) => resolution.lookupKeys)
     )
     const skipped = apexTestClassNames
