@@ -22,6 +22,7 @@ import type { TypeMatcher } from '../../src/service/typeMatcher.js'
 import type { ApexClass } from '../../src/type/ApexClass.js'
 import type { ApexMethod } from '../../src/type/ApexMethod.js'
 import { TokenRange } from '../../src/type/ApexMutation.js'
+import type { TestClassResolutions } from '../../src/type/TestClassResolution.js'
 import { TypeRegistry } from '../../src/type/TypeRegistry.js'
 
 export type UiRecorder = {
@@ -88,6 +89,7 @@ export const fakeTestBed = (baseline: Partial<Baseline> = {}) => {
     async (
       _original: unknown,
       _perimeter: string[],
+      _resolutions: TestClassResolutions,
       hooks: PrepareHooks
     ): Promise<Baseline> => {
       hooks.onVerifying()

@@ -2,7 +2,7 @@ import { isOwnNamespace } from './orgTypeNames.js'
 
 export interface ApexClassCandidate {
   NamespacePrefix: string | null
-  ManageableState: string | null
+  ManageableState?: string | null
 }
 
 // Allowlist, not a denylist: any state Salesforce introduces later reads as
@@ -20,14 +20,19 @@ const MUTABLE_MANAGEABLE_STATES = new Set([
   'deprecatedEditable',
 ]) as ReadonlySet<string | null>
 
-// `null` is not a member of the set, so an absent state answers false with no
-// null-guard branch; a genuinely missing field arrives as `undefined`, which
-// Set.prototype.has also answers false for. Compared exactly, not
+// A reported state is judged by the allowlist alone, compared exactly and not
 // case-folded: ManageableState arrives from one field on one sObject, and
-// every spelling above was read back verbatim from a live org.
-export const isMutableApexClass = (row: {
-  ManageableState: string | null
-}): boolean => MUTABLE_MANAGEABLE_STATES.has(row.ManageableState)
+// every spelling above was read back verbatim from a live org. An absent key
+// means the backend does not report ownership, so only source in the org's
+// own namespace counts as owned. Curried so `filter` can take it directly:
+// `filter` passes `(row, index)`, and a two-argument predicate would receive
+// the index as the namespace.
+export const isMutableIn =
+  (orgNamespace: string | null) =>
+  (row: ApexClassCandidate): boolean =>
+    row.ManageableState === undefined
+      ? isOwnNamespace(row.NamespacePrefix, orgNamespace)
+      : MUTABLE_MANAGEABLE_STATES.has(row.ManageableState)
 
 export type TargetClassSelection<T> =
   | { kind: 'mutable'; candidate: T }
@@ -40,12 +45,13 @@ export type TargetClassSelection<T> =
 // rendered by the caller, which has the name and the rows.
 export const selectMutableClass = <T extends ApexClassCandidate>(
   candidates: readonly T[],
-  orgNamespace: string | null
+  lookupOwner: string | null,
+  isMutable: (row: T) => boolean
 ): TargetClassSelection<T> => {
   if (candidates.length === 0) {
     return { kind: 'not-found' }
   }
-  const mutable = candidates.filter(isMutableApexClass)
+  const mutable = candidates.filter(isMutable)
   if (mutable.length === 0) {
     return { kind: 'not-mutable', candidates: [...candidates] }
   }
@@ -54,7 +60,7 @@ export const selectMutableClass = <T extends ApexClassCandidate>(
   // unique within a namespace), and a branch no test can reach fails the
   // 100% gate outright.
   const own = mutable.find(candidate =>
-    isOwnNamespace(candidate.NamespacePrefix, orgNamespace)
+    isOwnNamespace(candidate.NamespacePrefix, lookupOwner)
   )
   if (own !== undefined) {
     return { kind: 'mutable', candidate: own }

@@ -12,7 +12,7 @@ import {
 } from '../port/mutationTestBed.js'
 import { ApexClass } from '../type/ApexClass.js'
 import { ApexMutation } from '../type/ApexMutation.js'
-import { ApexMutationParameter } from '../type/ApexMutationParameter.js'
+import { MutationRunParameter } from '../type/ApexMutationParameter.js'
 import { ApexMutationTestResult } from '../type/ApexMutationTestResult.js'
 import {
   attachSuiteProvenance,
@@ -141,7 +141,7 @@ export class MutationTestingService {
       mutationGrouping,
       testClassOrigins,
       testClassResolutions,
-    }: ApexMutationParameter,
+    }: MutationRunParameter,
     protected readonly messages: Messages<string>,
     private readonly outputSink: OutputSink = writeToStdout
   ) {
@@ -168,7 +168,7 @@ export class MutationTestingService {
     this.requestedLines = lines ?? []
     this.mutationGroupingEnabled = mutationGrouping ?? false
     this.testClassOrigins = testClassOrigins
-    this.testClassResolutions = testClassResolutions ?? new Map()
+    this.testClassResolutions = testClassResolutions
   }
 
   // One canonical spelling of the joined test class perimeter, so every log
@@ -385,6 +385,7 @@ export class MutationTestingService {
       return await this.engine.testBed.prepare(
         apexClass,
         this.apexTestClassNames,
+        this.testClassResolutions,
         {
           onVerifying: () =>
             this.spinner.start(
@@ -879,8 +880,10 @@ export class MutationTestingService {
       // than the cause chain. That is safe only because nothing org-derived
       // escapes the loop: GroupExecutor wraps its only two org calls, the
       // mutant deploy and the test run, and classifies their failures per
-      // mutant. What does escape — a mutateMany throw, a progress update — is
-      // plugin-local and carries no name/code/actions. Throwing a structured
+      // mutant. What does escape — a mutateMany throw, a progress update, an
+      // UnresolvedTestClassError invariant — is plugin-local and carries no
+      // name/code/actions (the invariant's name is lost only when the rollback
+      // also fails). Throwing a structured
       // error out of the loop would break this.
       const loopMessage =
         loopError instanceof Error ? loopError.message : String(loopError)

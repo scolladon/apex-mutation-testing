@@ -192,7 +192,9 @@ sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │       → engine.source.assessTargetClass(MyClass), a discriminated
 │         verdict over every row the bare name returns across every
 │         namespace — mutability (ManageableState), not namespace,
-│         is what it decides on:
+│         is what it decides on. A row without the ManageableState
+│         key (aer) is mutable only in the org's own namespace;
+│         a present null/unknown/installed state is refused:
 │         ├─ mutable                           → proceed
 │         ├─ not-mutable (every row is a closed
 │         │    managed package, or reports an
@@ -427,8 +429,12 @@ sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │     │    → on successful deploy: ApexTestRunner.      │
 │     │      runTestMethods(testMethodIds), only tests  │
 │     │      covering the mutated line, folded back per │
-│     │      class (toTestItems); outcomes matched by   │
-│     │      qualified id, so a same-named method in    │
+│     │      class Id (toTestItems), then addressed by  │
+│     │      the qualified className from the           │
+│     │      resolutions handed to prepare (classId     │
+│     │      stays the internal identity); outcomes     │
+│     │      matched by qualified id, so a same-named   │
+│     │      method in    │
 │     │      two perimeter classes is never conflated;  │
 │     │      returned as { kind: 'executed', result }   │
 │     │                                                │
@@ -442,6 +448,8 @@ sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │     │    Limit error          → Killed (ordinary      │
 │     │                            failing test row)    │
 │     │    Other thrown error   → RuntimeError          │
+│     │    (UnresolvedTestClassError is not classified: │
+│     │     it aborts the run after rollback)           │
 │     │                                                │
 │     │ e. Update progress bar with remaining time     │
 │     │    rolling avg = elapsed / completed           │
@@ -577,7 +585,7 @@ its own.
 union and a `Record<EngineId, …>` dispatch table, anticipating a second engine that would run
 Apex locally instead of against an org. That engine turned out to be unnecessary: `aer server`
 presents a Salesforce-compatible API, so a local runtime is reached as an ordinary org alias
-and every adapter here works against it unchanged. Dispatch over a set of one is not dispatch,
+and every adapter here works against it unchanged. It does so because the absent-state mutability rule exists (aer reports no `ManageableState`, and its own-namespace source stays mutable) and because per-mutant test items are addressed by `className`. Dispatch over a set of one is not dispatch,
 so the factory, the `EngineId` union and the `AsyncDisposable` teardown contract were all
 removed before this work merged (ADRs 085, 089 and 091, superseded).
 
@@ -609,9 +617,10 @@ When grouping is disabled, `planGroups` builds singleton groups inline, skipping
 **Execution.** `MutationTestingService.executeMutationLoop` constructs one `GroupExecutor` per session (with all session-scoped collaborators: apex class, token stream, coverage map, repo, test runner, generator, progress, messages) and iterates `executor.evaluate(group, completedSoFar, loopStartTime, totalMutations)` for each group. The executor owns all per-iteration concerns:
 
 - `MutantGenerator.mutateMany` applies all replacements on a single `TokenStreamRewriter`.
-- `ApexTestRunner.runTestMethods` runs the union of covering test methods: synchronously for one class, class by class for several classes the baseline timed short, asynchronously otherwise (see Transport Selection).
+- `ApexTestRunner.runTestMethods` runs the union of covering test methods: synchronously for one class, class by class for several classes the baseline timed short, asynchronously otherwise (see Transport Selection). The per-mutant run groups the methods by class Id (`toTestItems`), then addresses each class by its qualified `className` from the resolutions handed to `prepare`, on every transport; `classId` stays the internal identity.
 - For `k = 1`, status comes from `testResult.outcome` (legacy semantics).
 - For `k > 1`, per-method outcomes from `testResult.tests[]` are reverse-mapped to mutations via `testMethodsPerLine`: a mutation is `Killed` iff at least one of its covering test methods has outcome ≠ `Pass`. The grouping invariant (no test covers two mutations in the same group) makes this attribution unambiguous.
+- `UnresolvedTestClassError` passes through `GroupExecutor` and aborts the run after rollback; every other throw is a `RuntimeError`.
 - On a deploy or runtime error: for `k = 1`, classify the error directly (`CompileError` / `RuntimeError`); for `k > 1`, fall back by recursing — each mutation becomes its own `k = 1` singleton group, and the leaf path classifies any error. A governor-limit exception never reaches this classification: the org reports it as an ordinary failing test row rather than throwing, so it is scored `Killed` through the normal per-method attribution above.
 
 **Splitting the responsibilities** keeps `MutationTestingService` as a lifecycle orchestrator (~560 lines: setup, baseline, plan, loop, rollback) while per-iteration evaluation (~270 lines: deploy, run, classify, build mutant result) lives in its own collaborator. Pure position/text utilities are shared between the executor's runtime path and the service's dry-run path via `mutationLocation.ts`.
@@ -1865,6 +1874,8 @@ normalize the generated HTML report (parse embedded JSON, sort mutants determini
 by line/column/mutatorName/replacement, replace volatile timestamps), then validate via
 `git diff` against a committed HTML snapshot. The validate step displays the diff before
 failing for CI debugging. Teardown (class redeployment) always executes even on failure.
+
+The `aer-e2e` leg of the same workflow runs the E2E fixture against the latest aer release (`aer server test/classes`, authenticated with a seeded loopback session token). It runs unlicensed, needs no secret, and so also runs for fork pull requests. `tooling/compare-e2e-statuses.mjs` compares the ordered (id, mutator, replacement, status) tuples of the aer report with the org snapshot. The aer v1.3.12 floor is not run in CI; see CONTRIBUTING.md.
 
 **Unit coverage of the execution-ports layering** adds three surfaces under `test/unit/`,
 alongside the existing `test/unit/service/` and `test/unit/mutator/` trees: `test/unit/port/`

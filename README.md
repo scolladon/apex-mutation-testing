@@ -205,6 +205,8 @@ The compile check before the baseline takes the same route as the mutants, so th
 
 Mutation testing is the worst case for a Salesforce org: one deployment and one test run **per mutant**, hundreds of times, against a remote system with governor limits and API quotas. [aer](https://aertest.com) is a local Apex runtime from October Swimmer, and `aer server` exposes a Salesforce-compatible API — so the plugin can run against it with **no flag and no change in how you invoke it**.
 
+Requires apex-mutation-testing **2.0.0** or later. Versions 1.9.0 to 1.10.0 refuse every class on aer, because aer does not report `ManageableState`.
+
 Point `-o` at a local server instead of an org:
 
 ```bash
@@ -251,7 +253,11 @@ aer's compiler is an independent implementation of Salesforce's, and mutation te
 
 Use **aer v1.3.12 or later**, where our E2E fixture scores identically against a local server and against an org — all 57 mutants, status for status.
 
-That parity is verified on one fixture, not guaranteed for every Apex construct. The number you publish or gate on should still come from an org, and a local run that disagrees with an org run on a mutant's status is [an aer bug worth reporting](https://github.com/octoberswimmer/aer-dist/issues).
+CI runs the E2E fixture against the latest aer release on every pull request, status for status against the org snapshot; the v1.3.12 floor is verified by hand at each plugin release. Parity is not guaranteed for every Apex construct. The number you publish or gate on should still come from an org, and a local run that disagrees with an org run on a mutant's status is [an aer bug worth reporting](https://github.com/octoberswimmer/aer-dist/issues).
+
+#### Namespaces
+
+aer does not report who owns a class, so only the org's own namespace counts as owned. Source served with `aer server --default-namespace <ns>` is mutable. Source under a different `@namespace` is refused with `manageable state: none reported`.
 
 #### Licensing
 

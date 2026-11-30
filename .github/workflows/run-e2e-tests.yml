@@ -28,7 +28,7 @@ jobs:
         # Floating: previous LTS, active LTS, current. These shift when a new
         # LTS is cut (Oct), so engines.node must move with them or CI stops
         # testing a version the manifest still promises.
-        node: ['lts/-1', 'lts/*', 'latest']
+        node: ["lts/-1", "lts/*", "latest"]
     runs-on: ${{ matrix.os }}
     # Two different shells run here. `shell:` governs the run: block, where the
     # windows default (pwsh) makes `>> "$GITHUB_ENV"` silently ineffective;
@@ -82,7 +82,7 @@ jobs:
       - name: Setup node
         uses: actions/setup-node@v7
         with:
-          node-version: 'lts/*'
+          node-version: "lts/*"
 
       - name: Set environment variables
         run: |
@@ -123,3 +123,90 @@ jobs:
         with:
           name: e2e-test-report
           path: test/e2e
+
+  # Needs no secret, so it runs for fork pull requests too. It tracks the latest aer
+  # release on purpose: an upstream break surfacing here is signal, and the README's
+  # aer floor is verified by hand at release instead.
+  aer-e2e:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      npm_config_script_shell: bash
+      # Throwaway loopback credential (README "Authenticating without a browser").
+      AER_SEED_SESSION_TOKEN: "00D000000000000!ci"
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "lts/*"
+
+      - name: Set environment variables
+        run: |
+          echo "SF_DISABLE_AUTOUPDATE=true" >> "$GITHUB_ENV"
+          echo "SF_DISABLE_TELEMETRY=true" >> "$GITHUB_ENV"
+
+      - name: Install cli
+        run: npm install -g @salesforce/cli
+
+      - name: Install new plugin version
+        env:
+          CHANNEL: ${{ inputs.channel }}
+        run: echo y | sf plugins install "$CHANNEL"
+
+      # The tag is resolved once and the zip and checksums are downloaded by that
+      # tag, so they cannot come from two different releases. The checksum line is
+      # grepped by name (no --ignore-missing) so a renamed or missing linux asset
+      # fails here. It proves transfer integrity only: upstream publishes no signature.
+      - name: Install the latest aer release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view -R octoberswimmer/aer-dist --json tagName --jq .tagName)
+          echo "aer ${tag}" >> "$GITHUB_STEP_SUMMARY"
+          zip="aer_linux_amd64_${tag}.zip"
+          cd "$RUNNER_TEMP"
+          gh release download "$tag" -R octoberswimmer/aer-dist -p "$zip" -p "SHA256SUMS-${tag}"
+          grep -F "  ${zip}" "SHA256SUMS-${tag}" > aer.sha256
+          sha256sum -c aer.sha256
+          unzip -q "$zip" aer -d aer-bin
+          echo "$RUNNER_TEMP/aer-bin" >> "$GITHUB_PATH"
+
+      # Free mode stops the server after five minutes; the campaign takes about
+      # twenty seconds, so no licence is needed.
+      - name: Serve the e2e fixture
+        run: |
+          aer server test/classes > "$RUNNER_TEMP/aer-server.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/services/data/)" = 401 ] && exit 0
+            sleep 0.5
+          done
+          cat "$RUNNER_TEMP/aer-server.log"
+          exit 1
+
+      - name: Authenticate to aer
+        run: |
+          SF_ACCESS_TOKEN="$AER_SEED_SESSION_TOKEN" \
+            sf org login access-token -r http://127.0.0.1:8080 -a aer-e2e --no-prompt
+
+      - name: Execute - Run mutation testing on aer
+        run: npm run test:e2e:aer:run
+
+      - name: Validate - Compare statuses with the org snapshot
+        run: npm run test:e2e:aer:validate
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: aer-e2e-report
+          path: |
+            reports/aer-e2e
+            ${{ runner.temp }}/aer-server.log
