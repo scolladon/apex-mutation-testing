@@ -5,7 +5,10 @@ import {
   CaseInsensitiveInputStream,
   CommonTokenStream,
 } from 'apex-parser'
-import { MutantGenerator } from '../../../src/service/mutantGenerator.js'
+import {
+  MutantGenerator,
+  registeredMutatorNames,
+} from '../../../src/service/mutantGenerator.js'
 import { compileSkipPattern } from '../../../src/service/skipPattern.js'
 
 describe('MutantGenerator', () => {
@@ -126,6 +129,26 @@ describe('MutantGenerator', () => {
   })
 
   describe('when filtering mutators', () => {
+    it('Given an include filter spelled boundarycondition, When computing, Then every mutation carries the registry spelling BoundaryCondition', () => {
+      // Arrange
+      const classContent =
+        'public class Test { public static Boolean method(Integer a, Integer b) { if (a > b) { return true; } return false; } }'
+
+      // Act
+      const { mutations: result } = sut.compute(
+        classContent,
+        new Set([1]),
+        undefined,
+        { include: ['boundarycondition'] }
+      )
+
+      // Assert
+      expect(result.length).toBeGreaterThan(0)
+      expect(result.every(m => m.registryName === 'BoundaryCondition')).toBe(
+        true
+      )
+    })
+
     it('Given includeMutators with ArithmeticOperator, When computing mutations on arithmetic code, Then only ArithmeticOperatorMutator mutations are returned', () => {
       // Arrange
       const classContent =
@@ -522,6 +545,40 @@ describe('MutantGenerator', () => {
   })
 
   describe('compute result shape', () => {
+    it('Given no filter, When computing, Then each mutator class maps to exactly one registry name and every registry name is registered', () => {
+      // Arrange
+      const classContent = `public class MultiMutatorClass {
+    public Integer calculate(Integer a, Integer b) {
+        if (a > b) {
+            return a + b;
+        }
+        Integer count = 0;
+        count++;
+        return count;
+    }
+}`
+      const everyLine = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9])
+
+      // Act
+      const { mutations: result } = sut.compute(classContent, everyLine)
+
+      // Assert
+      const namesPerClass = new Map<string, Set<string>>()
+      for (const m of result) {
+        const names = namesPerClass.get(m.mutationName) ?? new Set<string>()
+        namesPerClass.set(m.mutationName, names.add(m.registryName))
+      }
+      expect(namesPerClass.size).toBeGreaterThan(1)
+      expect([...namesPerClass.values()].every(names => names.size === 1)).toBe(
+        true
+      )
+      expect(
+        result.every(m => registeredMutatorNames().includes(m.registryName))
+      ).toBe(true)
+      expect(registeredMutatorNames()).toHaveLength(26)
+      expect(registeredMutatorNames()).toContain('BoundaryCondition')
+    })
+
     it('Given compute called, Then result includes a CommonTokenStream', () => {
       // Arrange
       const classContent =
