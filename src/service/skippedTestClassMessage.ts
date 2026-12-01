@@ -45,16 +45,28 @@ const isControlCharacter = (character: string): boolean => {
 // controls and zero-width characters, which could otherwise break a
 // newline-joined sentence onto multiple lines or reorder it visually) to a
 // single space. Class names need no folding: they are pinned to the
-// identifier grammar before any org call.
+// identifier grammar before any org call. Whether the text folded so far ends
+// in a space depends on the previous character alone, so each character folds
+// on its own in one linear pass — asking a growing accumulator is quadratic.
+const FOLDED_SEPARATOR = ' '
+
+const foldsAfterSpace = (previous: string | undefined): boolean =>
+  previous !== undefined &&
+  (previous === FOLDED_SEPARATOR || isControlCharacter(previous))
+
+const foldCharacter = (
+  character: string,
+  index: number,
+  characters: readonly string[]
+): string => {
+  if (!isControlCharacter(character)) {
+    return character
+  }
+  return foldsAfterSpace(characters[index - 1]) ? '' : FOLDED_SEPARATOR
+}
+
 export const sanitizeForDisplay = (value: string): string =>
-  Array.from(value)
-    .reduce((folded, character) => {
-      if (!isControlCharacter(character)) {
-        return folded + character
-      }
-      return folded.endsWith(' ') ? folded : `${folded} `
-    }, '')
-    .trim()
+  Array.from(value).map(foldCharacter).join('').trim()
 
 // The bundle loader trims each section body, so the separator space cannot
 // live in info.contributedBySuite — it is applied here, at the render site.

@@ -2,6 +2,7 @@ import { Messages } from '@salesforce/core'
 import {
   formatSkippedTestClass,
   formatSkippedTestClasses,
+  sanitizeForDisplay,
 } from '../../../src/service/skippedTestClassMessage.js'
 import { SkippedTestClass } from '../../../src/type/SkippedTestClass.js'
 
@@ -385,5 +386,33 @@ describe('formatSkippedTestClasses', () => {
 
     // Assert
     expect(sut).toEqual([])
+  })
+})
+
+describe('sanitizeForDisplay', () => {
+  it('Given runs of control characters around text, When sanitized, Then each run folds to one space and the ends are trimmed', () => {
+    // Arrange
+    const value = '\u0007\u001b[31mBad\u0000\u200b\u0007name\n'
+
+    // Act
+    const sut = sanitizeForDisplay(value)
+
+    // Assert
+    expect(sut).toBe('[31mBad name')
+  })
+
+  it('Given a 1M-character value interleaving text and control characters, When sanitized, Then it completes within a linear-time budget', () => {
+    // Arrange — the fold runs in ~100ms locally; the 1000ms ceiling only
+    // guards against a quadratic accumulator coming back.
+    const value = 'ab\u0007'.repeat(333_334)
+
+    // Act
+    const start = performance.now()
+    const sut = sanitizeForDisplay(value)
+    const elapsedMs = performance.now() - start
+
+    // Assert
+    expect(sut).toBe(`${'ab '.repeat(333_333)}ab`)
+    expect(elapsedMs).toBeLessThan(1000)
   })
 })
