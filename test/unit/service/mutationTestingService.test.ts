@@ -2739,7 +2739,7 @@ describe('MutationTestingService', () => {
           class {
             compute = mockComputeFn
             mutate = vi.fn().mockReturnValue('mutated code')
-          }
+          } as unknown as typeof MutantGenerator
         )
         engine.testBed = fakeTestBed(
           baselineResult({
@@ -2764,7 +2764,9 @@ describe('MutationTestingService', () => {
         )
       }
       const startCallIndex = (sentence: string): number =>
-        spinner.start.mock.calls.findIndex(call => call[0] === sentence)
+        vi
+          .mocked(spinner.start)
+          .mock.calls.findIndex(call => call[0] === sentence)
 
       it('Given an unknown include name, When processing, Then the sentence is announced before the generating spinner', async () => {
         // Arrange
@@ -2780,9 +2782,13 @@ describe('MutationTestingService', () => {
         })
         expect(startCallIndex(sentence)).toBeGreaterThanOrEqual(0)
         expect(
-          spinner.start.mock.invocationCallOrder[startCallIndex(sentence)]
+          vi.mocked(spinner.start).mock.invocationCallOrder[
+            startCallIndex(sentence)
+          ]
         ).toBeLessThan(
-          spinner.start.mock.invocationCallOrder[startCallIndex(GENERATING)]
+          vi.mocked(spinner.start).mock.invocationCallOrder[
+            startCallIndex(GENERATING)
+          ]
         )
       })
 
@@ -2825,7 +2831,9 @@ describe('MutationTestingService', () => {
         )
         const sentence = "Unknown mutator name: 'nope' — skipping"
         expect(
-          spinner.start.mock.invocationCallOrder[startCallIndex(sentence)]
+          vi.mocked(spinner.start).mock.invocationCallOrder[
+            startCallIndex(sentence)
+          ]
         ).toBeLessThan(mockComputeFn.mock.invocationCallOrder[0])
       })
 
@@ -2837,7 +2845,9 @@ describe('MutationTestingService', () => {
         await sut.process()
 
         // Assert
-        const announced = spinner.start.mock.calls.map(call => String(call[0]))
+        const announced = vi
+          .mocked(spinner.start)
+          .mock.calls.map(call => String(call[0]))
         expect(
           announced.some(text => text.includes('Unknown mutator name'))
         ).toBe(false)
@@ -3674,7 +3684,7 @@ describe('MutationTestingService', () => {
               .fn()
               .mockReturnValue({ mutations: [mockMutation], tokenStream: {} })
             mutate = vi.fn().mockReturnValue('mutated code')
-          }
+          } as unknown as typeof MutantGenerator
         )
         const bed = fakeTestBed(
           baselineResult({

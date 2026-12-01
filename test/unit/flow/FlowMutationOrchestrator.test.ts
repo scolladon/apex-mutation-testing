@@ -1,5 +1,6 @@
 import { Messages } from '@salesforce/core'
 import type { Progress, Spinner } from '@salesforce/sf-plugins-core'
+import type { Mock } from 'vitest'
 import { FlowMutantGenerator } from '../../../src/flow/FlowMutantGenerator.js'
 import { FlowMutationOrchestrator } from '../../../src/flow/FlowMutationOrchestrator.js'
 import type { FlowMutation, FlowMutator } from '../../../src/flow/types.js'
@@ -16,6 +17,7 @@ import type {
   FlowMutantVerdict,
   FlowTestBed,
 } from '../../../src/port/flowTestBed.js'
+import type { OutputSink } from '../../../src/service/engineNotice.js'
 import {
   calculateMutationScore,
   FLOW_SCORE_POLICY,
@@ -70,7 +72,7 @@ describe('FlowMutationOrchestrator', () => {
   let testBed: { [K in keyof FlowTestBed]: ReturnType<typeof vi.fn> }
   let engine: FlowEngineBundle
   let readFlow: ReturnType<typeof vi.fn>
-  let outputSink: ReturnType<typeof vi.fn>
+  let outputSink: Mock<OutputSink>
 
   const sut = (mutators: FlowMutator[] = [fixedMutator(1)]) =>
     new FlowMutationOrchestrator(
@@ -96,7 +98,7 @@ describe('FlowMutationOrchestrator', () => {
     )
 
   beforeEach(() => {
-    outputSink = vi.fn()
+    outputSink = vi.fn<OutputSink>()
     spinner = { start: vi.fn(), stop: vi.fn() } as unknown as Spinner
     progress = {
       start: vi.fn(),
