@@ -2983,18 +2983,18 @@ describe('MutationTestingService', () => {
           expectedScore: 0,
         },
         {
-          description: 'with runtime errors counted as killed in score',
+          description: 'with runtime errors left out of the score',
           mutants: [
             { status: 'Killed' },
             { status: 'Survived' },
             { status: 'RuntimeError' },
           ],
-          expectedScore: 66.66666666666666,
+          expectedScore: 50,
         },
         {
-          description: 'with only runtime errors',
+          description: 'with only runtime errors scoring 0',
           mutants: [{ status: 'RuntimeError' }, { status: 'RuntimeError' }],
-          expectedScore: 100,
+          expectedScore: 0,
         },
         {
           description: 'with mixed compile and runtime errors',
@@ -3004,7 +3004,7 @@ describe('MutationTestingService', () => {
             { status: 'RuntimeError' },
             { status: 'Survived' },
           ],
-          expectedScore: 66.66666666666666,
+          expectedScore: 50,
         },
         {
           description: 'with only Pending mutants (all valid, none killed)',
@@ -3664,6 +3664,36 @@ describe('MutationTestingService', () => {
         expect(result.mutants[0].statusReason).toBe(
           'Unexpected network timeout'
         )
+      })
+
+      it('Given every evaluation rejects with a transport failure, When scoring the campaign, Then the score is 0 and not 100', async () => {
+        // Arrange
+        vi.mocked(MutantGenerator).mockImplementation(
+          class {
+            compute = vi
+              .fn()
+              .mockReturnValue({ mutations: [mockMutation], tokenStream: {} })
+            mutate = vi.fn().mockReturnValue('mutated code')
+          }
+        )
+        const bed = fakeTestBed(
+          baselineResult({
+            outcome: 'Passed',
+            testsRan: 1,
+            testMethodsPerLine: new Map([
+              [1, new Set(['TestClassTest.testMethodA'])],
+            ]),
+          })
+        )
+        bed.evaluate = vi.fn().mockRejectedValue(new Error('socket hang up'))
+        engine.testBed = bed
+
+        // Act
+        const result = await sut.process()
+
+        // Assert
+        expect(result.mutants[0].status).toBe('RuntimeError')
+        expect(sut.calculateScore(result)).toBe(0)
       })
     })
 

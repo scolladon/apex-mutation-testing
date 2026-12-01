@@ -37,12 +37,12 @@ describe('calculateMutationScore', () => {
     )
   })
 
-  it('Given a RuntimeError, When scored, Then Apex counts it detected and Flow leaves it out', () => {
+  it('Given a RuntimeError, When scored, Then both policies leave it out', () => {
     // Arrange
     const statuses = ['RuntimeError', 'Survived']
 
     // Act & Assert
-    expect(calculateMutationScore(statuses, APEX_SCORE_POLICY)).toBe(50)
+    expect(calculateMutationScore(statuses, APEX_SCORE_POLICY)).toBe(0)
     expect(calculateMutationScore(statuses, FLOW_SCORE_POLICY)).toBe(0)
   })
 

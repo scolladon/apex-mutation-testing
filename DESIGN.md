@@ -506,7 +506,7 @@ sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │           with </, <!--, -->, <script, U+2028/2029 escaped
 │
 ├─ 14. SCORE
-│      score = (Killed + RuntimeError) / (total - CompileError - Ignored) × 100
+│      score = Killed / (total - CompileError - Ignored - RuntimeError) × 100
 │
 └─ 15. THRESHOLD GATING (if configured)
 │      If score < threshold → throw SfError (exit code 1)
