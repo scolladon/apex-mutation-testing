@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796131149241,
+  "lastUpdate": 1796146384901,
   "repoUrl": "https://github.com/scolladon/apex-mutation-testing",
   "entries": {
     "Memory Benchmark": [
@@ -3061,6 +3061,108 @@ window.BENCHMARK_DATA = {
             "name": "pipeline-apply-all-mutations",
             "value": 262.6917,
             "range": "±0.40%",
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "colladonsebastien@gmail.com",
+            "name": "Sebastien",
+            "username": "scolladon"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3774e61da236929712f7b12e0539704c9987761b",
+          "message": "fix: verify and fix the open follow-ups (#176)",
+          "timestamp": "2026-12-01T18:29:25+01:00",
+          "tree_id": "ce0b08153f9e57d362ffa9cd56ea996e18ecfe66",
+          "url": "https://github.com/scolladon/apex-mutation-testing/commit/3774e61da236929712f7b12e0539704c9987761b"
+        },
+        "date": 1796146384866,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "antlr-lex-small",
+            "value": 0.1407,
+            "range": "±0.39%",
+            "unit": "ms"
+          },
+          {
+            "name": "antlr-parse-small",
+            "value": 7.4226,
+            "range": "±3.57%",
+            "unit": "ms"
+          },
+          {
+            "name": "antlr-lex-medium",
+            "value": 0.6501,
+            "range": "±0.32%",
+            "unit": "ms"
+          },
+          {
+            "name": "antlr-parse-medium",
+            "value": 35.6438,
+            "range": "±0.86%",
+            "unit": "ms"
+          },
+          {
+            "name": "antlr-lex-large",
+            "value": 2.0856,
+            "range": "±0.59%",
+            "unit": "ms"
+          },
+          {
+            "name": "antlr-parse-large",
+            "value": 102.5534,
+            "range": "±0.76%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-small-compute-mutations",
+            "value": 7.9279,
+            "range": "±3.24%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-small-type-discovery",
+            "value": 5.5164,
+            "range": "±2.44%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-medium-compute-mutations",
+            "value": 32.8578,
+            "range": "±2.14%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-medium-type-discovery",
+            "value": 25.6538,
+            "range": "±1.70%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-large-compute-mutations",
+            "value": 100.5737,
+            "range": "±1.30%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-large-type-discovery",
+            "value": 78.7986,
+            "range": "±1.93%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-apply-all-mutations",
+            "value": 351.3117,
+            "range": "±0.44%",
             "unit": "ms"
           }
         ]
