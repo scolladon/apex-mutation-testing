@@ -1,7 +1,6 @@
 import {
   ApexLexer,
   ApexParser,
-  ApexParserListener,
   CaseInsensitiveInputStream,
   CommonTokenStream,
   ParseTreeWalker,
@@ -29,7 +28,7 @@ describe('NakedReceiverMutator Integration', () => {
     const mutator = new NakedReceiverMutator(typeRegistry)
     const listener = new MutationListener([mutator], coveredLines)
 
-    ParseTreeWalker.DEFAULT.walk(listener as ApexParserListener, tree)
+    ParseTreeWalker.DEFAULT.walk(listener, tree)
     return listener.getMutations()
   }
 
@@ -103,6 +102,28 @@ describe('NakedReceiverMutator Integration', () => {
         m => m.mutationName === 'NakedReceiverMutator'
       )
       expect(nakedMutations.length).toBe(0)
+    })
+  })
+
+  describe('Given a receiver that is a spaced call', () => {
+    it('Then should keep the source spacing in the replacement', async () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public TestClass self(TestClass t) { return t; }
+          public TestClass next() { return this; }
+          public void test() {
+            TestClass r = self(new TestClass()).next();
+          }
+        }
+      `
+
+      // Act
+      const mutations = await parseAndMutateTypeAware(code, new Set([6]))
+
+      // Assert
+      expect(mutations.length).toBe(1)
+      expect(mutations[0].replacement).toBe('self(new TestClass())')
     })
   })
 })

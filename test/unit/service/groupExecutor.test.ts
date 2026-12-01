@@ -1,6 +1,7 @@
 import { Messages } from '@salesforce/core'
 import { Progress } from '@salesforce/sf-plugins-core'
 import type { CommonTokenStream } from 'apex-parser'
+import type { Mock } from 'vitest'
 import {
   type MutationTestBed,
   UnresolvedTestClassError,
@@ -50,7 +51,7 @@ const testOf = (methodName: string, outcome: string) => ({
 describe('GroupExecutor', () => {
   let progress: Progress
   let updateMock: ReturnType<typeof vi.fn>
-  let runTestMethodsMock: ReturnType<typeof vi.fn>
+  let runTestMethodsMock: Mock<() => Promise<ApexTestRunResult>>
   let mutateManyMock: ReturnType<typeof vi.fn>
 
   const infoMessages = (): string[] =>
@@ -109,14 +110,16 @@ describe('GroupExecutor', () => {
       // testA and testC fail (their mutants are killed), testB passes (its
       // mutant survives) — an asymmetric 2/1 split so counting the wrong side
       // of the partition is visible.
-      runTestMethodsMock = vi.fn().mockResolvedValue({
-        outcome: 'Failed',
-        tests: [
-          testOf('testA', 'Fail'),
-          testOf('testB', 'Pass'),
-          testOf('testC', 'Fail'),
-        ],
-      } as unknown as ApexTestRunResult)
+      runTestMethodsMock = vi
+        .fn<() => Promise<ApexTestRunResult>>()
+        .mockResolvedValue({
+          outcome: 'Failed',
+          tests: [
+            testOf('testA', 'Fail'),
+            testOf('testB', 'Pass'),
+            testOf('testC', 'Fail'),
+          ],
+        } as unknown as ApexTestRunResult)
     })
 
     it('When evaluating, Then each mutation is attributed to its own covering test', async () => {
@@ -329,10 +332,12 @@ describe('GroupExecutor', () => {
 
     it('When the mutation survives, Then the singleton summary is used rather than the group summary', async () => {
       // Arrange
-      runTestMethodsMock = vi.fn().mockResolvedValue({
-        outcome: 'Passed',
-        tests: [testOf('testZ', 'Pass')],
-      } as unknown as ApexTestRunResult)
+      runTestMethodsMock = vi
+        .fn<() => Promise<ApexTestRunResult>>()
+        .mockResolvedValue({
+          outcome: 'Passed',
+          tests: [testOf('testZ', 'Pass')],
+        } as unknown as ApexTestRunResult)
       const sut = buildSut(testMethodsPerLine)
 
       // Act
@@ -415,16 +420,18 @@ describe('GroupExecutor', () => {
 
     it('When evaluating, Then the mutant is attributed Killed via the class id', async () => {
       // Arrange
-      runTestMethodsMock = vi.fn().mockResolvedValue({
-        outcome: 'Failed',
-        tests: [
-          {
-            classId: TEST_CLASS_ID,
-            methodName: 'testRun',
-            outcome: 'Fail',
-          },
-        ],
-      } as unknown as ApexTestRunResult)
+      runTestMethodsMock = vi
+        .fn<() => Promise<ApexTestRunResult>>()
+        .mockResolvedValue({
+          outcome: 'Failed',
+          tests: [
+            {
+              classId: TEST_CLASS_ID,
+              methodName: 'testRun',
+              outcome: 'Fail',
+            },
+          ],
+        } as unknown as ApexTestRunResult)
       const sut = buildSut(testMethodsPerLine)
 
       // Act

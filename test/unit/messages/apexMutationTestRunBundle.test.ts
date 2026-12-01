@@ -420,6 +420,14 @@ describe('apex.mutation.test.run message bundle', () => {
     ])
   })
 
+  it('Given an unknown mutator name, When info.unknownMutatorName is rendered against the real bundle, Then the sentence names it', () => {
+    // Act
+    const sut = messages.getMessage('info.unknownMutatorName', ['nope'])
+
+    // Assert
+    expect(sut).toBe("Unknown mutator name: 'nope' — skipping")
+  })
+
   it('Given a malformed comment, When formatted against the real bundle, Then the exact shipped sentence is produced', () => {
     // Act
     const sut = formatDisableCommentProblems(

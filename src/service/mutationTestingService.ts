@@ -45,6 +45,7 @@ import {
   mutatorFilterNarrows,
   type RegisteredMutation,
   registeredMutatorNames,
+  unknownMutatorNames,
 } from './mutantGenerator.js'
 import {
   assembleGroups,
@@ -650,6 +651,8 @@ export class MutationTestingService {
     coveredLines: Set<number>,
     typeAnalysis: TypeAnalysisResult
   ): GeneratedMutations {
+    const mutatorFilter = this.buildMutatorFilter()
+    this.announceUnknownMutators(mutatorFilter)
     this.spinner.start(
       `Generating mutants for "${this.apexClassName}" ApexClass`,
       undefined,
@@ -660,19 +663,35 @@ export class MutationTestingService {
       mutantGenerator,
       apexClass,
       coveredLines,
-      typeAnalysis
+      typeAnalysis,
+      mutatorFilter
     )
     const disabled = this.applyDisableComments(mutations, tokenStream)
     return { mutations, disabled, mutantGenerator, tokenStream }
+  }
+
+  // Before the generating spinner, so each sentence stands on its own line,
+  // and before compute(), which throws when the filter selects nothing.
+  private announceUnknownMutators(
+    mutatorFilter: MutatorFilter | undefined
+  ): void {
+    if (mutatorFilter === undefined) return
+    this.announceSkips(
+      unknownMutatorNames(mutatorFilter).map(name =>
+        this.messages.getMessage('info.unknownMutatorName', [
+          sanitizeForDisplay(name),
+        ])
+      )
+    )
   }
 
   private computeMutations(
     mutantGenerator: MutantGenerator,
     apexClass: ApexClass,
     coveredLines: Set<number>,
-    typeAnalysis: TypeAnalysisResult
+    typeAnalysis: TypeAnalysisResult,
+    mutatorFilter: MutatorFilter | undefined
   ): { mutations: RegisteredMutation[]; tokenStream: CommonTokenStream } {
-    const mutatorFilter = this.buildMutatorFilter()
     const computed = mutantGenerator.compute(
       apexClass.Body,
       coveredLines,

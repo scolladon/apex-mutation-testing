@@ -1,7 +1,6 @@
 import {
   ApexLexer,
   ApexParser,
-  ApexParserListener,
   CaseInsensitiveInputStream,
   CommonTokenStream,
   ParseTreeWalker,
@@ -19,7 +18,7 @@ describe('EqualityConditionMutator Integration', () => {
     const equalityMutator = new EqualityConditionMutator()
     const listener = new MutationListener([equalityMutator], coveredLines)
 
-    ParseTreeWalker.DEFAULT.walk(listener as ApexParserListener, tree)
+    ParseTreeWalker.DEFAULT.walk(listener, tree)
     return listener.getMutations()
   }
 

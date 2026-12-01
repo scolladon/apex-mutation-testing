@@ -8,8 +8,11 @@ import type { SkipPattern } from '../service/skipPattern.js'
 import { ApexMutation } from '../type/ApexMutation.js'
 import { BaseListener } from './baseListener.js'
 
-// @ts-ignore: Just a proxy doing accumulation of mutations
 export class MutationListener implements ApexParserListener {
+  // ApexParserListener's members are all optional, so a class declaring none of
+  // them is a weak-type mismatch; a type-only member restores the overlap
+  // without a runtime field the Proxy or ParseTreeWalker could see.
+  declare visitErrorNode?: ApexParserListener['visitErrorNode']
   private listeners: BaseListener[]
   // Memoised dispatch table: method name → listeners that implement it.
   // Populated lazily per method on first invocation so Proxy traps for

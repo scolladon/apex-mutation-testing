@@ -1,7 +1,6 @@
 import {
   ApexLexer,
   ApexParser,
-  ApexParserListener,
   CaseInsensitiveInputStream,
   CommonTokenStream,
   ParseTreeWalker,
@@ -42,7 +41,7 @@ describe('NonVoidMethodCallMutator Integration', () => {
       coveredLines
     )
 
-    ParseTreeWalker.DEFAULT.walk(listener as ApexParserListener, tree)
+    ParseTreeWalker.DEFAULT.walk(listener, tree)
     return listener.getMutations()
   }
 
@@ -395,7 +394,7 @@ describe('NonVoidMethodCallMutator Integration', () => {
         new Set([3])
       )
 
-      ParseTreeWalker.DEFAULT.walk(listener as ApexParserListener, tree)
+      ParseTreeWalker.DEFAULT.walk(listener, tree)
       const mutations = listener.getMutations()
 
       expect(mutations.length).toBe(1)

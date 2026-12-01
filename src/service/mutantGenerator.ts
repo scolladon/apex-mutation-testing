@@ -3,7 +3,6 @@ import { ParserRuleContext, TokenStreamRewriter } from 'antlr4ts'
 import {
   ApexLexer,
   ApexParser,
-  ApexParserListener,
   CaseInsensitiveInputStream,
   CommonTokenStream,
   ParseTreeWalker,
@@ -220,6 +219,17 @@ const selectMutators = (
 export const mutatorFilterNarrows = (mutatorFilter?: MutatorFilter): boolean =>
   selectMutators(mutatorFilter).length < MUTATOR_REGISTRY.length
 
+// The requested names no mutator answers to, lowercased as the filter matches
+// them, each once. A query: the caller decides how to tell the user.
+export const unknownMutatorNames = (mutatorFilter: MutatorFilter): string[] => {
+  const knownNames = new Set(
+    MUTATOR_REGISTRY.map(entry => entry.name.toLowerCase())
+  )
+  return [...mutatorNameSet(mutatorFilter)].filter(
+    name => !knownNames.has(name)
+  )
+}
+
 export type RegisteredMutation = ApexMutation & {
   readonly registryName: string
 }
@@ -281,7 +291,7 @@ export class MutantGenerator {
       sourceLines
     )
 
-    ParseTreeWalker.DEFAULT.walk(listener as ApexParserListener, tree)
+    ParseTreeWalker.DEFAULT.walk(listener, tree)
 
     return {
       mutations: this.stampRegistryNames(
@@ -361,25 +371,11 @@ export class MutantGenerator {
   private filterRegistry(
     mutatorFilter?: MutatorFilter
   ): MutatorRegistryEntry[] {
-    // Unguarded: warnUnknownMutators loops over the set, so an empty one is
-    // already a no-op. A `size > 0` guard would only be a mutation-proof
-    // equivalent — it cannot change the outcome for any input.
-    this.warnUnknownMutators(mutatorNameSet(mutatorFilter))
-
     const filtered = selectMutators(mutatorFilter)
     if (filtered.length === 0) {
       throw new Error(this.messages.getMessage('error.allMutatorsExcluded'))
     }
 
     return filtered
-  }
-
-  private warnUnknownMutators(requestedNames: Set<string>): void {
-    const knownNames = new Set(MUTATOR_REGISTRY.map(e => e.name.toLowerCase()))
-    for (const name of requestedNames) {
-      if (!knownNames.has(name)) {
-        process.emitWarning(`Unknown mutator name: '${name}' — skipping`)
-      }
-    }
   }
 }

@@ -8,6 +8,7 @@ import {
 import {
   MutantGenerator,
   registeredMutatorNames,
+  unknownMutatorNames,
 } from '../../../src/service/mutantGenerator.js'
 import { compileSkipPattern } from '../../../src/service/skipPattern.js'
 
@@ -194,14 +195,11 @@ describe('MutantGenerator', () => {
       )
     })
 
-    it('Given includeMutators with unknown name, When computing mutations, Then unknown name is skipped and warning emitted', () => {
+    it('Given includeMutators with unknown name, When computing mutations, Then unknown names are skipped and only the known mutator runs', () => {
       // Arrange
       const classContent =
         'public class Test { public static Integer method() { return 1 + 2; } }'
       const coveredLines = new Set([1])
-      const warnSpy = vi
-        .spyOn(process, 'emitWarning')
-        .mockImplementation(() => undefined)
 
       // Act
       const { mutations: result } = sut.compute(
@@ -218,10 +216,6 @@ describe('MutantGenerator', () => {
       expect(
         result.every(m => m.mutationName === 'ArithmeticOperatorMutator')
       ).toBe(true)
-      expect(warnSpy).toHaveBeenCalledWith(
-        "Unknown mutator name: 'nonexistentmutator' — skipping"
-      )
-      warnSpy.mockRestore()
     })
 
     it('Given includeMutators resulting in zero mutators, When computing mutations, Then throws error', () => {
@@ -448,25 +442,6 @@ describe('MutantGenerator', () => {
       expect(
         result.every(m => m.mutationName === 'BoundaryConditionMutator')
       ).toBe(true)
-    })
-
-    it('Given warnUnknownMutators with only known names, When computing mutations, Then no warning is emitted', () => {
-      // Arrange — kills !knownNames.has(name) → knownNames.has(name) mutation
-      const classContent =
-        'public class Test { public static Integer method() { return 1 + 2; } }'
-      const coveredLines = new Set([1])
-      const warnSpy = vi
-        .spyOn(process, 'emitWarning')
-        .mockImplementation(() => undefined)
-
-      // Act — only known mutator names, no unknown
-      sut.compute(classContent, coveredLines, undefined, {
-        include: ['ArithmeticOperator'],
-      })
-
-      // Assert — no warning should be emitted for known mutators
-      expect(warnSpy).not.toHaveBeenCalled()
-      warnSpy.mockRestore()
     })
 
     it('Given include filter with mixed-case mutator name, When computing mutations, Then names are lowercased before matching (kills n.toLowerCase() → n mutant)', () => {
@@ -795,10 +770,6 @@ describe('MutantGenerator', () => {
       const classContent =
         'public class Test { public static integer m() { integer i = 0; ++i; return i; } }'
 
-      const warnSpy = vi
-        .spyOn(process, 'emitWarning')
-        .mockImplementation(() => undefined)
-
       // Act
       const { mutations } = sut.compute(
         classContent,
@@ -807,10 +778,8 @@ describe('MutantGenerator', () => {
         {}
       )
 
-      // Assert — no filter names means no name to report as unknown
+      // Assert
       expect(mutations.length).toBeGreaterThan(0)
-      expect(warnSpy).not.toHaveBeenCalled()
-      warnSpy.mockRestore()
     })
 
     it('given non-overlapping mutations supplied in reverse token order when applied then both are rewritten', () => {
@@ -854,4 +823,35 @@ describe('MutantGenerator', () => {
       expect(() => sut.mutateMany([m, m], tokenStream)).toThrow(/overlap/i)
     })
   })
+})
+
+describe('unknownMutatorNames', () => {
+  it.each([
+    [
+      'an include with one unknown name',
+      { include: ['ArithmeticOperator', 'NonExistentMutator'] },
+      ['nonexistentmutator'],
+    ],
+    [
+      'an exclude repeating an unknown name in different cases',
+      { exclude: ['Nope', 'NOPE'] },
+      ['nope'],
+    ],
+    ['an include of known names only', { include: ['ArithmeticOperator'] }, []],
+    ['an empty filter', {}, []],
+    [
+      'a name carrying a control character',
+      { include: ['Bad\u001b[31m'] },
+      ['bad\u001b[31m'],
+    ],
+  ])(
+    'Given %s, When listing unknown names, Then the unmatched names are returned lowercased and raw',
+    (_title, filter, expected) => {
+      // Act
+      const result = unknownMutatorNames(filter)
+
+      // Assert
+      expect(result).toEqual(expected)
+    }
+  )
 })

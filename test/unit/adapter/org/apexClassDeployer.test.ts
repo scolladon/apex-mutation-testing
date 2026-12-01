@@ -1,3 +1,4 @@
+import type { Mock } from 'vitest'
 import { ApexClassDeployer } from '../../../../src/adapter/org/apexClassDeployer.js'
 import { DeploymentFailedError } from '../../../../src/adapter/org/apexClassRepository.js'
 import type {
@@ -22,11 +23,13 @@ interface RouteStub {
   attempt: ReturnType<typeof vi.fn>
 }
 
+type OnFallback = ConstructorParameters<typeof ApexClassDeployer>[2]
+
 describe('ApexClassDeployer', () => {
   let first: RouteStub
   let second: RouteStub
   let lastResort: { deploy: ReturnType<typeof vi.fn> }
-  let onFallback: ReturnType<typeof vi.fn>
+  let onFallback: Mock<OnFallback>
   let sut: ApexClassDeployer
 
   const build = (routes: RouteStub[] = [first, second]) =>
@@ -48,7 +51,7 @@ describe('ApexClassDeployer', () => {
       attempt: vi.fn().mockResolvedValue(DEPLOYED),
     }
     lastResort = { deploy: vi.fn().mockResolvedValue(undefined) }
-    onFallback = vi.fn()
+    onFallback = vi.fn<OnFallback>()
     sut = build()
   })
 

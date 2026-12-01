@@ -2,6 +2,7 @@ import { Messages } from '@salesforce/core'
 import {
   formatSkippedTestClass,
   formatSkippedTestClasses,
+  sanitizeForDisplay,
 } from '../../../src/service/skippedTestClassMessage.js'
 import { SkippedTestClass } from '../../../src/type/SkippedTestClass.js'
 
@@ -385,5 +386,48 @@ describe('formatSkippedTestClasses', () => {
 
     // Assert
     expect(sut).toEqual([])
+  })
+})
+
+describe('sanitizeForDisplay', () => {
+  // The fold runs in ~120ms locally under coverage; the ceiling only guards
+  // against a quadratic accumulator coming back.
+  const LINEAR_TIME_BUDGET_MS = 1000
+  const ONE_MILLION_CHARACTERS_OF_SEGMENTS = 333_334
+  const SEGMENT = 'ab\u0007'
+
+  it('Given a control character right after a space, When sanitized, Then no second space is added', () => {
+    // Act
+    const sut = sanitizeForDisplay('a \u0007b')
+
+    // Assert
+    expect(sut).toBe('a b')
+  })
+
+  it('Given runs of control characters around text, When sanitized, Then each run folds to one space and the ends are trimmed', () => {
+    // Arrange
+    const value = '\u0007\u001b[31mBad\u0000\u200b\u0007name\n'
+
+    // Act
+    const sut = sanitizeForDisplay(value)
+
+    // Assert
+    expect(sut).toBe('[31mBad name')
+  })
+
+  it('Given a 1M-character value interleaving text and control characters, When sanitized, Then it completes within a linear-time budget', () => {
+    // Arrange
+    const value = SEGMENT.repeat(ONE_MILLION_CHARACTERS_OF_SEGMENTS)
+
+    // Act
+    const start = performance.now()
+    const sut = sanitizeForDisplay(value)
+    const elapsedMs = performance.now() - start
+
+    // Assert
+    expect(sut).toBe(
+      `${'ab '.repeat(ONE_MILLION_CHARACTERS_OF_SEGMENTS - 1)}ab`
+    )
+    expect(elapsedMs).toBeLessThan(LINEAR_TIME_BUDGET_MS)
   })
 })

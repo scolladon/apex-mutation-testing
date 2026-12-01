@@ -1,7 +1,6 @@
 import {
   ApexLexer,
   ApexParser,
-  ApexParserListener,
   CaseInsensitiveInputStream,
   CommonTokenStream,
   ParseTreeWalker,
@@ -21,7 +20,7 @@ describe('ArithmeticOperatorDeletionMutator Integration', () => {
     const mutator = new ArithmeticOperatorDeletionMutator()
     const listener = new MutationListener([mutator], coveredLines)
 
-    ParseTreeWalker.DEFAULT.walk(listener as ApexParserListener, tree)
+    ParseTreeWalker.DEFAULT.walk(listener, tree)
     return listener.getMutations()
   }
 
@@ -42,7 +41,7 @@ describe('ArithmeticOperatorDeletionMutator Integration', () => {
     const mutator = new ArithmeticOperatorDeletionMutator(typeRegistry)
     const listener = new MutationListener([mutator], coveredLines)
 
-    ParseTreeWalker.DEFAULT.walk(listener as ApexParserListener, tree)
+    ParseTreeWalker.DEFAULT.walk(listener, tree)
     return listener.getMutations()
   }
 
@@ -146,6 +145,28 @@ describe('ArithmeticOperatorDeletionMutator Integration', () => {
 
       // Assert
       expect(mutations.length).toBe(0)
+    })
+  })
+
+  describe('Given a + whose operands are both spaced conditionals', () => {
+    it('Then the replacements keep the source spacing', async () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public Integer test() {
+            return (b instanceof String ? 3 : 4) + (a instanceof String ? 1 : 2);
+          }
+        }
+      `
+
+      // Act
+      const mutations = await parseAndMutateTypeAware(code, new Set([4]))
+
+      // Assert
+      expect(mutations.map(m => m.replacement)).toEqual([
+        '(b instanceof String ? 3 : 4)',
+        '(a instanceof String ? 1 : 2)',
+      ])
     })
   })
 

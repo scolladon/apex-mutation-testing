@@ -1,7 +1,6 @@
 import {
   ApexLexer,
   ApexParser,
-  ApexParserListener,
   CaseInsensitiveInputStream,
   CommonTokenStream,
   ParseTreeWalker,
@@ -22,7 +21,7 @@ describe('InvertNegativesMutator Integration', () => {
       coveredLines
     )
 
-    ParseTreeWalker.DEFAULT.walk(listener as ApexParserListener, tree)
+    ParseTreeWalker.DEFAULT.walk(listener, tree)
     return listener.getMutations()
   }
 
@@ -83,7 +82,27 @@ describe('InvertNegativesMutator Integration', () => {
 
       // Assert
       expect(mutations.length).toBe(1)
-      expect(mutations[0].replacement).toBe('(a+b)')
+      expect(mutations[0].replacement).toBe('(a + b)')
+    })
+  })
+
+  describe('Given a negated spaced conditional', () => {
+    it('Then should keep the source spacing in the replacement', () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public Integer test() {
+            return -(a instanceof String ? 1 : 2);
+          }
+        }
+      `
+
+      // Act
+      const mutations = parseAndMutate(code, new Set([4]))
+
+      // Assert
+      expect(mutations.length).toBe(1)
+      expect(mutations[0].replacement).toBe('(a instanceof String ? 1 : 2)')
     })
   })
 

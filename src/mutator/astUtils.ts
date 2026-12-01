@@ -1,4 +1,6 @@
 import { ParserRuleContext } from 'antlr4ts'
+import { Interval } from 'antlr4ts/misc/Interval.js'
+import type { ParseTree } from 'antlr4ts/tree/ParseTree.js'
 import {
   DotMethodCallContext,
   ExpressionListContext,
@@ -108,4 +110,18 @@ export function resolveExpressionApexType(
 
   const resolved = typeRegistry.resolveType(enclosingMethod, text)
   return resolved?.apexType ?? null
+}
+
+// ParserRuleContext.text joins token texts and drops the hidden channel, so
+// `a instanceof String` reads `ainstanceofString`: a replacement must be the
+// source as written. A terminal is one token, so its text is already exact.
+export function sourceText(node: ParseTree): string {
+  if (!(node instanceof ParserRuleContext) || node.stop === undefined) {
+    return node.text
+  }
+  const stream = node.start.inputStream
+  if (stream === undefined) {
+    return node.text
+  }
+  return stream.getText(Interval.of(node.start.startIndex, node.stop.stopIndex))
 }

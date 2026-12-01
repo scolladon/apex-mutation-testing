@@ -1,7 +1,6 @@
 import {
   ApexLexer,
   ApexParser,
-  ApexParserListener,
   CaseInsensitiveInputStream,
   CommonTokenStream,
   ParseTreeWalker,
@@ -19,7 +18,7 @@ describe('LogicalOperatorDeletionMutator Integration', () => {
     const mutator = new LogicalOperatorDeletionMutator()
     const listener = new MutationListener([mutator], coveredLines)
 
-    ParseTreeWalker.DEFAULT.walk(listener as ApexParserListener, tree)
+    ParseTreeWalker.DEFAULT.walk(listener, tree)
     return listener.getMutations()
   }
 
@@ -44,6 +43,28 @@ describe('LogicalOperatorDeletionMutator Integration', () => {
       expect(mutations[0].replacement).toBe('a')
       expect(mutations[1].replacement).toBe('b')
       expect(mutations[0].mutationName).toBe('LogicalOperatorDeletionMutator')
+    })
+  })
+
+  describe('Given an && whose operands both hold spaced tokens', () => {
+    it('Then the replacements keep the source spacing', () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public Boolean test() {
+            return a instanceof String && b instanceof Integer;
+          }
+        }
+      `
+
+      // Act
+      const mutations = parseAndMutate(code, new Set([4]))
+
+      // Assert
+      expect(mutations.map(m => m.replacement)).toEqual([
+        'a instanceof String',
+        'b instanceof Integer',
+      ])
     })
   })
 

@@ -1,6 +1,6 @@
 import { DotExpressionContext } from 'apex-parser'
 import { TypeRegistry } from '../type/TypeRegistry.js'
-import { resolveDotMethodCall } from './astUtils.js'
+import { resolveDotMethodCall, sourceText } from './astUtils.js'
 import { BaseListener } from './baseListener.js'
 
 export class NakedReceiverMutator extends BaseListener {
@@ -18,17 +18,17 @@ export class NakedReceiverMutator extends BaseListener {
       return
     }
 
-    const receiverText = ctx.children![0].text
+    const receiver = ctx.children![0]
     const receiverType = this.typeRegistry.resolveType(
       info.enclosingMethod,
-      receiverText
+      receiver.text
     )
     if (!receiverType) {
       return
     }
 
     if (receiverType.apexType === info.returnType.apexType) {
-      this.createMutationFromParserRuleContext(ctx, receiverText)
+      this.createMutationFromParserRuleContext(ctx, sourceText(receiver))
     }
   }
 }

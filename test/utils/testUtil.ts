@@ -7,7 +7,7 @@ import {
   ExpressionListContext,
   MethodDeclarationContext,
 } from 'apex-parser'
-import { vi } from 'vitest'
+import { type MockedObject, vi } from 'vitest'
 import type {
   ApexSourceProvider,
   TargetClassVerdict,
@@ -84,14 +84,11 @@ export const recordUiCalls = (): UiRecorder => {
 // evaluate() defaults to a clean Passed/no-tests verdict so a caller that
 // does not care about the mutation loop's outcome does not have to script
 // one; callers asserting a specific verdict override `bed.evaluate` directly.
-export const fakeTestBed = (baseline: Partial<Baseline> = {}) => {
-  const prepare = vi.fn(
-    async (
-      _original: unknown,
-      _perimeter: string[],
-      _resolutions: TestClassResolutions,
-      hooks: PrepareHooks
-    ): Promise<Baseline> => {
+export const fakeTestBed = (
+  baseline: Partial<Baseline> = {}
+): MockedObject<MutationTestBed> => {
+  const prepare = vi.fn<MutationTestBed['prepare']>(
+    async (_original, _perimeter, _resolutions, hooks): Promise<Baseline> => {
       hooks.onVerifying()
       hooks.onVerified()
       hooks.onBaselineStarting()
@@ -107,20 +104,16 @@ export const fakeTestBed = (baseline: Partial<Baseline> = {}) => {
       }
     }
   )
-  const evaluate = vi.fn().mockResolvedValue({
+  const evaluate = vi.fn<MutationTestBed['evaluate']>().mockResolvedValue({
     kind: 'executed',
     result: { outcome: 'Passed', tests: [] },
   })
-  const restore = vi.fn().mockResolvedValue(undefined)
-  // Typed as the port, not inferred: without the annotation the fake can drift
-  // out of the contract the production bed implements and nothing notices,
-  // because no script type-checks test/**.
-  const bed: MutationTestBed = {
-    prepare,
-    evaluate,
-    restore,
-  }
-  return Object.assign(bed, { prepare, evaluate, restore })
+  const restore = vi
+    .fn<MutationTestBed['restore']>()
+    .mockResolvedValue(undefined)
+  // Typed as the port, not inferred, so the fake cannot drift out of the
+  // contract the production bed implements.
+  return { prepare, evaluate, restore }
 }
 
 // A stand-in ApexSourceProvider with every method pre-stubbed to a harmless
@@ -128,8 +121,8 @@ export const fakeTestBed = (baseline: Partial<Baseline> = {}) => {
 // perimeter/suite fallout) so a caller only overrides the methods its test
 // actually drives.
 export const fakeSourceProvider = (
-  overrides: Partial<ApexSourceProvider> = {}
-) => ({
+  overrides: Partial<MockedObject<ApexSourceProvider>> = {}
+): MockedObject<ApexSourceProvider> => ({
   assessTargetClass: vi
     .fn()
     .mockResolvedValue({ kind: 'mutable' } as TargetClassVerdict),
@@ -147,8 +140,8 @@ export const fakeSourceProvider = (
 // lookups report "unknown" by default — the shape TypeDiscoverer sees when
 // nothing in a class body resolves to an sObject.
 export const fakeSchemaProvider = (
-  overrides: Partial<SObjectSchemaProvider> = {}
-) => ({
+  overrides: Partial<MockedObject<SObjectSchemaProvider>> = {}
+): MockedObject<SObjectSchemaProvider> => ({
   describe: vi.fn().mockResolvedValue(undefined),
   resolveFieldType: vi.fn().mockReturnValue(undefined),
   ...overrides,
@@ -165,7 +158,7 @@ export const TestUtil = {
       channel: 0,
       startIndex: 0,
       stopIndex: 0,
-      inputStream: null,
+      inputStream: undefined,
     } as unknown as Token
   },
 
@@ -520,3 +513,15 @@ export const TestUtil = {
 // keeps an accidental hit legible instead of rendering an empty message.
 export const keyEchoingMessages = (): Messages<string> =>
   ({ getMessage: (key: string) => key }) as unknown as Messages<string>
+
+type Constructor = new (...args: never[]) => object
+
+// Swaps in a partial stand-in for an auto-mocked class. The stand-in only
+// carries the members the test drives, so it is deliberately narrower than
+// the class: the single cast lives here instead of at every call site.
+export const mockClassWith = <C extends Constructor>(
+  target: C,
+  standIn: Constructor
+): void => {
+  vi.mocked(target).mockImplementation(standIn as unknown as C)
+}

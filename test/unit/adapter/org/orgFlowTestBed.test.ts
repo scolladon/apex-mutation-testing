@@ -138,7 +138,7 @@ class FakeOrg {
   }
 
   readonly metadata = {
-    deploy: vi.fn(async (files: FlowMetadataFile[]) => {
+    deploy: vi.fn(async (files: FlowMetadataFile[], _cancel?: boolean) => {
       for (const file of files) {
         if (file.type === 'FlowTest') {
           if (this.refuseFlowTests) {
@@ -164,7 +164,7 @@ class FakeOrg {
     // Active one included, as observed on a sandbox — and the FlowTests that
     // exist.
     retrieve: vi.fn(async (members: { type: string; fullNames: string[] }[]) =>
-      members.flatMap(member => {
+      members.flatMap((member): FlowMetadataFile[] => {
         if (member.type === 'Flow') {
           const version = this.versions.at(-1)
           return version

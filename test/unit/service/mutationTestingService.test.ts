@@ -1,5 +1,6 @@
 import { Messages } from '@salesforce/core'
 import { Progress, Spinner } from '@salesforce/sf-plugins-core'
+import type { Mock } from 'vitest'
 import type { ApexClassIdentity } from '../../../src/adapter/org/ApexClassIdentity.js'
 import type { ApexClassRepository } from '../../../src/adapter/org/apexClassRepository.js'
 import { DeploymentFailedError } from '../../../src/adapter/org/apexClassRepository.js'
@@ -7,6 +8,7 @@ import type { ApexTestSuiteRepository } from '../../../src/adapter/org/apexTestS
 import type { EntityDefinitionRepository } from '../../../src/adapter/org/entityDefinitionRepository.js'
 import { OrgApexSourceProvider } from '../../../src/adapter/org/orgApexSourceProvider.js'
 import type { EngineBundle } from '../../../src/port/executionEngine.js'
+import type { MutationTestBed } from '../../../src/port/mutationTestBed.js'
 import {
   CompilationCheckFailedError,
   RUN_TESTS,
@@ -15,10 +17,12 @@ import {
 } from '../../../src/port/mutationTestBed.js'
 import { formatDisableCommentProblems } from '../../../src/service/disableCommentMessage.js'
 import { findDisabledMutations } from '../../../src/service/disabledMutations.js'
+import type { OutputSink } from '../../../src/service/engineNotice.js'
 import {
   MutantGenerator,
   mutatorFilterNarrows,
   registeredMutatorNames,
+  unknownMutatorNames,
 } from '../../../src/service/mutantGenerator.js'
 import { MutationTestingService } from '../../../src/service/mutationTestingService.js'
 import {
@@ -37,6 +41,7 @@ import {
   fakeSchemaProvider,
   fakeSourceProvider,
   fakeTestBed,
+  mockClassWith,
 } from '../../utils/testUtil.js'
 
 vi.mock('../../../src/service/mutantGenerator.js')
@@ -47,10 +52,12 @@ vi.mock('../../../src/service/disableCommentMessage.js', () => ({
   formatDisableCommentProblems: vi.fn(() => []),
 }))
 vi.mock('../../../src/service/typeDiscoverer.js')
-const { mutatorFilterNarrows: realMutatorFilterNarrows } =
-  await vi.importActual<
-    typeof import('../../../src/service/mutantGenerator.js')
-  >('../../../src/service/mutantGenerator.js')
+const {
+  mutatorFilterNarrows: realMutatorFilterNarrows,
+  unknownMutatorNames: realUnknownMutatorNames,
+} = await vi.importActual<
+  typeof import('../../../src/service/mutantGenerator.js')
+>('../../../src/service/mutantGenerator.js')
 vi.mock('../../../src/service/timeUtils.js')
 vi.mock('../../../src/service/typeMatcher.js')
 // Partial mock — keep buildAdjacency/decideExactOutcome real so the
@@ -78,6 +85,12 @@ const mockAnalyzeFullResult = {
   tree: {} as never,
   tokenStream: {} as never,
 }
+
+type ProgressUpdateCall = Parameters<Progress['update']>
+
+// Progress.update types its payload as `{}`; the service always sends `{ info }`.
+const infoOf = ([, payload]: ProgressUpdateCall): string =>
+  (payload as { info: string }).info
 
 // Every fakeTestBed prepare() call routes its baseline through here so the
 // DTO widens in one place. A fresh Map/array per call keeps sites isolated.
@@ -135,7 +148,7 @@ describe('MutationTestingService', () => {
   let spinner: Spinner
   let engine: EngineBundle
   let messagesMock: Messages<string>
-  let outputSinkStub: ReturnType<typeof vi.fn>
+  let outputSinkStub: Mock<OutputSink>
 
   const mockApexClass = {
     Id: '123',
@@ -201,6 +214,7 @@ describe('MutationTestingService', () => {
         'error.noMutationsAfterSkipPatterns': `No mutations could be generated for '${args?.[0]}'. All ${args?.[1]} candidate line(s) were excluded by --skip-patterns.`,
         'error.noMutationsForMutatorFilter': `No mutations could be generated for '${args?.[0]}'. ${args?.[1]} line(s) are eligible but no enabled mutator matched them. Widen --include-mutators or drop --exclude-mutators.`,
         'error.compilabilityCheckFailed': `The Apex class '${args?.[0]}' does not compile on the target org. Fix compilation errors before running mutation testing.\nError: ${args?.[1]}`,
+        'info.unknownMutatorName': `Unknown mutator name: '${args?.[0]}' — skipping`,
         'info.timeEstimate': `Estimated time: ${args?.[0]}`,
         'info.timeEstimateBreakdown': `Deploy: ${args?.[0]}/mutant | Test: ${args?.[1]}/mutant | Mutants: ${args?.[2]}`,
         'info.aggregatedCoverageOnly':
@@ -225,7 +239,8 @@ describe('MutationTestingService', () => {
       ),
     } as unknown as Messages<string>
 
-    vi.mocked(TypeDiscoverer).mockImplementation(
+    mockClassWith(
+      TypeDiscoverer,
       class {
         withMatcher = vi.fn().mockReturnThis()
         analyze = vi.fn().mockResolvedValue(mockTypeRegistry)
@@ -237,11 +252,12 @@ describe('MutationTestingService', () => {
     // no-mutation diagnosis must consult the REAL registry — otherwise these
     // tests assert a mock's opinion of whether a filter narrowed anything.
     vi.mocked(mutatorFilterNarrows).mockImplementation(realMutatorFilterNarrows)
+    vi.mocked(unknownMutatorNames).mockImplementation(realUnknownMutatorNames)
 
     vi.mocked(formatDuration).mockReturnValue('~5s')
     vi.mocked(formatRemainingTime).mockReturnValue('Remaining: ~5s | ')
 
-    outputSinkStub = vi.fn()
+    outputSinkStub = vi.fn<OutputSink>()
 
     sut = new MutationTestingService(
       progress,
@@ -322,7 +338,8 @@ describe('MutationTestingService', () => {
         // Arrange — a two-class perimeter: TestClassTest never compiles and is
         // dropped, GoodTest ran, passed and covers the class under mutation, so
         // the compile-drop guard (a distinct concern) does not also fire here.
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -517,7 +534,8 @@ describe('MutationTestingService', () => {
           // to a not-compilable verdict the way the org bed itself folds it,
           // and the rollback moved to bed.restore(), which fakeTestBed
           // always resolves.
-          vi.mocked(MutantGenerator).mockImplementation(
+          mockClassWith(
+            MutantGenerator,
             class {
               compute = vi
                 .fn()
@@ -581,7 +599,8 @@ describe('MutationTestingService', () => {
           // Arrange — the mutant deploy and test run still go through
           // bed.evaluate(); the rollback that follows now goes through
           // bed.restore(), which this test forces to fail.
-          vi.mocked(MutantGenerator).mockImplementation(
+          mockClassWith(
+            MutantGenerator,
             class {
               compute = vi.fn().mockReturnValue({
                 mutations: [mockMutation],
@@ -607,7 +626,11 @@ describe('MutationTestingService', () => {
               })
             }
             if (error) return Promise.reject(error)
-            return Promise.resolve({ kind: 'executed', result: testResult })
+            // testResult is null only on rows where `error` throws above
+            return Promise.resolve({
+              kind: 'executed',
+              result: testResult as ApexTestRunResult,
+            })
           })
           bed.restore.mockRejectedValue(new Error('rollback network down'))
           engine.testBed = bed
@@ -629,7 +652,8 @@ describe('MutationTestingService', () => {
     describe('When dry-run is enabled', () => {
       it('then should return ApexMutationTestResult with Pending status without running mutation tests', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -895,7 +919,8 @@ describe('MutationTestingService', () => {
         // rendered from the bed's own cost numbers unchanged.
         let prepareMock: ReturnType<typeof vi.fn>
         const buildHappyPathSut = (apexTestClassNames: string[]) => {
-          vi.mocked(MutantGenerator).mockImplementation(
+          mockClassWith(
+            MutantGenerator,
             class {
               compute = vi
                 .fn()
@@ -971,7 +996,8 @@ describe('MutationTestingService', () => {
 
       it('Given per-test fidelity and only FooTest.testA is covered, When processing, Then BarTest is skipped with a cause-neutral notice and leaves testFiles', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -1005,7 +1031,8 @@ describe('MutationTestingService', () => {
 
       it('Given per-test fidelity and two classes contribute nothing, When processing, Then two separate notices are emitted in perimeter order and both leave testFiles', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -1046,7 +1073,8 @@ describe('MutationTestingService', () => {
 
       it('Given testClassOrigins supplies a suite for the silent class, When processing, Then the notice names the suite', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -1079,7 +1107,8 @@ describe('MutationTestingService', () => {
 
       it('Given testClassOrigins holds no entry for the silent class, When processing, Then no suite clause is rendered', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -1112,7 +1141,8 @@ describe('MutationTestingService', () => {
 
       it('Given a silent class contributed by two suites, When processing, Then both suite names are listed in flag order', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -1145,7 +1175,8 @@ describe('MutationTestingService', () => {
 
       it('Given a silent class, When processing, Then the reason fragment names no cause', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -1176,7 +1207,8 @@ describe('MutationTestingService', () => {
 
       it('Given per-test fidelity and every perimeter class is covered, When processing, Then the spinner never warns and testFiles keeps every class', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -1211,7 +1243,8 @@ describe('MutationTestingService', () => {
 
       it('Given aggregate-only fidelity and BarTest contributes nothing, When processing, Then the spinner never warns and testFiles keeps every class', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -1247,7 +1280,8 @@ describe('MutationTestingService', () => {
 
       it('Given the perimeter spelling differs only by case from the org fullName, When processing, Then the comparison is case-insensitive and testFiles keeps the user spelling', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -1295,7 +1329,8 @@ describe('MutationTestingService', () => {
 
       it('Given --dry-run and a class that contributed nothing, When processing, Then result.testFiles reflects the stage-B reduction', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -1334,7 +1369,8 @@ describe('MutationTestingService', () => {
 
       it('Given excludeTestMethods removes every method of BarTest while FooTest still covers a line, When processing, Then BarTest is reported with the cause-neutral reason and dropped from testFiles', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -1386,13 +1422,14 @@ describe('MutationTestingService', () => {
         // than an id-based one) would wrongly treat that as covering both.
         const CLASS_ID_LOCAL = '01pjV000000EE9ZQAW'
         const CLASS_ID_FOREIGN = '01pjV000000EE9bQAG'
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
               .mockReturnValue({ mutations: [mockMutation], tokenStream: {} })
             mutate = vi.fn().mockReturnValue('mutated code')
-          } as unknown as typeof MutantGenerator
+          }
         )
         engine.testBed = fakeTestBed(
           baselineResult({
@@ -1476,7 +1513,8 @@ describe('MutationTestingService', () => {
         )
 
       const mockCompilingAdapters = (): void => {
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -1934,7 +1972,8 @@ describe('MutationTestingService', () => {
         parameters: Partial<MutationRunParameter> = {},
         coveredLines: number[] = [1]
       ): MutationTestingService => {
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -2175,7 +2214,8 @@ describe('MutationTestingService', () => {
     describe('When time estimate is displayed', () => {
       it('then should show estimate via spinner', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -2211,7 +2251,8 @@ describe('MutationTestingService', () => {
     describe('When progress bar updates during mutation loop', () => {
       it('then should include remaining time in progress info', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -2234,14 +2275,15 @@ describe('MutationTestingService', () => {
 
         // Assert
         const updateCalls = vi.mocked(progress.update).mock.calls
-        const lastUpdateCall = updateCalls[updateCalls.length - 1]
-        expect(lastUpdateCall[1].info).toContain('Remaining:')
+        const lastInfo = updateCalls.map(infoOf).at(-1)
+        expect(lastInfo).toContain('Remaining:')
       })
 
       it('then should show remaining time in deploy and running updates after first mutation', async () => {
         // Arrange
         const secondMutation = { ...mockMutation, replacement: '1' }
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi.fn().mockReturnValue({
               mutations: [mockMutation, secondMutation],
@@ -2265,9 +2307,7 @@ describe('MutationTestingService', () => {
 
         // Assert
         const updateCalls = vi.mocked(progress.update).mock.calls
-        const infos = updateCalls.map(
-          (call: [number, { info: string }]) => call[1].info
-        )
+        const infos = updateCalls.map(infoOf)
         expect(
           infos.some(
             (info: string) =>
@@ -2291,7 +2331,8 @@ describe('MutationTestingService', () => {
         const mockComputeFn = vi
           .fn()
           .mockReturnValue({ mutations: [mockMutation], tokenStream: {} })
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = mockComputeFn
             mutate = vi.fn().mockReturnValue('mutated code')
@@ -2349,7 +2390,8 @@ describe('MutationTestingService', () => {
         const mockComputeFn = vi
           .fn()
           .mockReturnValue({ mutations: [mockMutation], tokenStream: {} })
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = mockComputeFn
             mutate = vi.fn().mockReturnValue('mutated code')
@@ -2407,7 +2449,8 @@ describe('MutationTestingService', () => {
         const mockComputeFn = vi
           .fn()
           .mockReturnValue({ mutations: [mockMutation], tokenStream: {} })
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = mockComputeFn
             mutate = vi.fn().mockReturnValue('mutated code')
@@ -2467,7 +2510,8 @@ describe('MutationTestingService', () => {
     describe('Given a bare method name shared by two perimeter classes, When includeTestMethods holds the bare name, Then both classes survive the filter', () => {
       it('Given FooTest.setup and BarTest.setup cover the same line, When includeTestMethods is ["setup"], Then both qualified ids are kept', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -2517,7 +2561,8 @@ describe('MutationTestingService', () => {
     describe('Given a bare method name shared by two perimeter classes, When includeTestMethods holds the qualified id, Then only that class survives the filter', () => {
       it('Given FooTest.setup and BarTest.setup cover the same line, When includeTestMethods is ["FooTest.setup"], Then only FooTest.setup is kept', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -2580,13 +2625,14 @@ describe('MutationTestingService', () => {
       const buildFilterResolutionSut = (
         includeTestMethods: string[]
       ): MutationTestingService => {
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
               .mockReturnValue({ mutations: [mockMutation], tokenStream: {} })
             mutate = vi.fn().mockReturnValue('mutated code')
-          } as unknown as typeof MutantGenerator
+          }
         )
         engine.testBed = fakeTestBed(
           baselineResult({
@@ -2650,13 +2696,14 @@ describe('MutationTestingService', () => {
         // Arrange — this is what makes the `?? []` arm of matchesFilter
         // reachable: an unresolvable class id contributes no lookup keys, so
         // a qualified include filter can never match it.
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
               .mockReturnValue({ mutations: [mockMutation], tokenStream: {} })
             mutate = vi.fn().mockReturnValue('mutated code')
-          } as unknown as typeof MutantGenerator
+          }
         )
         engine.testBed = fakeTestBed(
           baselineResult({
@@ -2722,13 +2769,142 @@ describe('MutationTestingService', () => {
       })
     })
 
+    describe('When the mutator filter names mutators that do not exist', () => {
+      const GENERATING = 'Generating mutants for "TestClass" ApexClass'
+      const arrange = (
+        includeMutators: string[] | undefined,
+        mockComputeFn = vi
+          .fn()
+          .mockReturnValue({ mutations: [mockMutation], tokenStream: {} })
+      ) => {
+        mockClassWith(
+          MutantGenerator,
+          class {
+            compute = mockComputeFn
+            mutate = vi.fn().mockReturnValue('mutated code')
+          }
+        )
+        engine.testBed = fakeTestBed(
+          baselineResult({
+            outcome: 'Passed',
+            testsRan: 1,
+            testMethodsPerLine: new Map([
+              [1, new Set(['TestClassTest.testMethodA'])],
+            ]),
+          })
+        )
+        return new MutationTestingService(
+          progress,
+          spinner,
+          engine,
+          {
+            apexClassName: 'TestClass',
+            apexTestClassNames: ['TestClassTest'],
+            testClassResolutions: resolutionsFor(['TestClassTest']),
+            includeMutators,
+          } as MutationRunParameter,
+          messagesMock
+        )
+      }
+      const startCallIndex = (sentence: string): number =>
+        vi
+          .mocked(spinner.start)
+          .mock.calls.findIndex(call => call[0] === sentence)
+
+      it('Given an unknown include name, When processing, Then the sentence is announced before the generating spinner', async () => {
+        // Arrange
+        const sut = arrange(['ArithmeticOperator', 'Nope'])
+
+        // Act
+        await sut.process()
+
+        // Assert
+        const sentence = "Unknown mutator name: 'nope' — skipping"
+        expect(spinner.start).toHaveBeenCalledWith(sentence, undefined, {
+          stdout: true,
+        })
+        expect(startCallIndex(sentence)).toBeGreaterThanOrEqual(0)
+        expect(
+          vi.mocked(spinner.start).mock.invocationCallOrder[
+            startCallIndex(sentence)
+          ]
+        ).toBeLessThan(
+          vi.mocked(spinner.start).mock.invocationCallOrder[
+            startCallIndex(GENERATING)
+          ]
+        )
+      })
+
+      it.each([
+        ['Bad\u001b[31m', 'bad [31m'],
+        ['a\u0007b', 'a b'],
+        ['Line Two', 'line two'],
+      ])(
+        'Given the name %j, When processing, Then the announced name is folded to %j',
+        async (raw, folded) => {
+          // Arrange
+          const sut = arrange([raw])
+
+          // Act
+          await sut.process()
+
+          // Assert
+          expect(spinner.start).toHaveBeenCalledWith(
+            `Unknown mutator name: '${folded}' — skipping`,
+            undefined,
+            { stdout: true }
+          )
+        }
+      )
+
+      it('Given every mutator excluded by compute, When processing, Then the sentence precedes compute and the error surfaces', async () => {
+        // Arrange
+        const mockComputeFn = vi.fn().mockImplementation(() => {
+          throw new Error('All mutators have been excluded by configuration')
+        })
+        const sut = arrange(['Nope'], mockComputeFn)
+
+        // Act
+        const result = sut.process()
+
+        // Assert
+        await expect(result).rejects.toBeInstanceOf(Error)
+        await expect(result).rejects.toThrow(
+          'All mutators have been excluded by configuration'
+        )
+        const sentence = "Unknown mutator name: 'nope' — skipping"
+        expect(
+          vi.mocked(spinner.start).mock.invocationCallOrder[
+            startCallIndex(sentence)
+          ]
+        ).toBeLessThan(mockComputeFn.mock.invocationCallOrder[0])
+      })
+
+      it('Given no include or exclude, When processing, Then no unknown mutator sentence is announced', async () => {
+        // Arrange
+        const sut = arrange(undefined)
+
+        // Act
+        await sut.process()
+
+        // Assert
+        const announced = vi
+          .mocked(spinner.start)
+          .mock.calls.map(call => String(call[0]))
+        expect(
+          announced.some(text => text.includes('Unknown mutator name'))
+        ).toBe(false)
+      })
+    })
+
     describe('Given includeMutators, When processing, Then MutantGenerator.compute receives mutator filter', () => {
       it('should pass mutator filter with include to compute', async () => {
         // Arrange
         const mockComputeFn = vi
           .fn()
           .mockReturnValue({ mutations: [mockMutation], tokenStream: {} })
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = mockComputeFn
             mutate = vi.fn().mockReturnValue('mutated code')
@@ -2782,7 +2958,8 @@ describe('MutationTestingService', () => {
         const mockComputeFn = vi
           .fn()
           .mockReturnValue({ mutations: [mockMutation], tokenStream: {} })
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = mockComputeFn
             mutate = vi.fn().mockReturnValue('mutated code')
@@ -2861,18 +3038,18 @@ describe('MutationTestingService', () => {
           expectedScore: 0,
         },
         {
-          description: 'with runtime errors counted as killed in score',
+          description: 'with runtime errors left out of the score',
           mutants: [
             { status: 'Killed' },
             { status: 'Survived' },
             { status: 'RuntimeError' },
           ],
-          expectedScore: 66.66666666666666,
+          expectedScore: 50,
         },
         {
-          description: 'with only runtime errors',
+          description: 'with only runtime errors scoring 0',
           mutants: [{ status: 'RuntimeError' }, { status: 'RuntimeError' }],
-          expectedScore: 100,
+          expectedScore: 0,
         },
         {
           description: 'with mixed compile and runtime errors',
@@ -2882,7 +3059,7 @@ describe('MutationTestingService', () => {
             { status: 'RuntimeError' },
             { status: 'Survived' },
           ],
-          expectedScore: 66.66666666666666,
+          expectedScore: 50,
         },
         {
           description: 'with only Pending mutants (all valid, none killed)',
@@ -2944,7 +3121,8 @@ describe('MutationTestingService', () => {
         engine.source.listDependencies = vi
           .fn()
           .mockResolvedValue({ apexClasses, sObjects })
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -2961,7 +3139,8 @@ describe('MutationTestingService', () => {
             ]),
           })
         )
-        vi.mocked(AliasTypeMatcher).mockImplementation(
+        mockClassWith(
+          AliasTypeMatcher,
           class {
             withMatcher = vi.fn().mockReturnThis()
             matches = vi.fn().mockReturnValue(false)
@@ -2998,7 +3177,8 @@ describe('MutationTestingService', () => {
     describe('When filterTestMethods is called with no include or exclude configured', () => {
       it('Given no includeTestMethods or excludeTestMethods, When processing, Then all test methods are passed unchanged', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -3041,7 +3221,8 @@ describe('MutationTestingService', () => {
     describe('When excludeTestMethods removes all methods for every line', () => {
       it('Given all lines have their only test method excluded, When processing, Then noCoverage error is thrown', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -3083,7 +3264,8 @@ describe('MutationTestingService', () => {
       it('Given rollback throws, When processing completes, Then the rollback error is re-thrown and spinner shows a warning', async () => {
         // Arrange — the mutant deploy still goes through update(); rollback
         // now goes through bed.restore(), which this test forces to fail.
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -3117,7 +3299,8 @@ describe('MutationTestingService', () => {
 
       it('Given rollback rejects a non-Error (string) value, Then String(error) is used as cause', async () => {
         // Arrange — this exercises the `instanceof Error ? error.message : String(error)` branch
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -3152,7 +3335,7 @@ describe('MutationTestingService', () => {
       // rollback now goes through bed.restore(), returned here so each test
       // can script it.
       const arrangeRepositoryAndRunner = (
-        evaluateSpy: ReturnType<typeof vi.fn>
+        evaluateSpy: Mock<MutationTestBed['evaluate']>
       ) => {
         const bed = fakeTestBed(
           baselineResult({
@@ -3172,11 +3355,12 @@ describe('MutationTestingService', () => {
       // mutateMany throws — mutateMany runs before the deploy, so a
       // single-mutation fixture would roll back with nothing to undo.
       const arrangeLoopFailure = (
-        evaluateSpy: ReturnType<typeof vi.fn>,
+        evaluateSpy: Mock<MutationTestBed['evaluate']>,
         thrown: unknown = loopFailure
       ) => {
         const bed = arrangeRepositoryAndRunner(evaluateSpy)
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi.fn().mockReturnValue({
               mutations: [{ ...mockMutation }, { ...mockMutation }],
@@ -3222,7 +3406,8 @@ describe('MutationTestingService', () => {
         const unresolved = new UnresolvedTestClassError('01pFOO')
         const evaluateSpy = vi.fn().mockRejectedValue(unresolved)
         const bed = arrangeRepositoryAndRunner(evaluateSpy)
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi.fn().mockReturnValue({
               mutations: [{ ...mockMutation }],
@@ -3365,7 +3550,8 @@ describe('MutationTestingService', () => {
         })
         const bed = arrangeRepositoryAndRunner(evaluateSpy)
         bed.restore.mockRejectedValue(new Error('Rollback failed'))
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -3394,7 +3580,8 @@ describe('MutationTestingService', () => {
     describe('When dryRun defaults', () => {
       it('Given dryRun is not provided, When processing, Then mutations are executed (not dry run)', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -3434,7 +3621,8 @@ describe('MutationTestingService', () => {
         const mockComputeFn = vi
           .fn()
           .mockReturnValue({ mutations: [mockMutation], tokenStream: {} })
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = mockComputeFn
             mutate = vi.fn().mockReturnValue('mutated code')
@@ -3473,7 +3661,8 @@ describe('MutationTestingService', () => {
       // The only remaining evaluate() failure path is the mutant deploy/run —
       // the baseline verify now runs behind the mocked test bed.
       const buildMocksWithNotCompilableVerdict = (detail: string) => {
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -3512,7 +3701,8 @@ describe('MutationTestingService', () => {
 
       it('Given error not matching any specific pattern, When evaluating mutation, Then status is RuntimeError with message', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -3543,6 +3733,37 @@ describe('MutationTestingService', () => {
           'Unexpected network timeout'
         )
       })
+
+      it('Given every evaluation rejects with a transport failure, When scoring the campaign, Then the score is 0 and not 100', async () => {
+        // Arrange
+        mockClassWith(
+          MutantGenerator,
+          class {
+            compute = vi
+              .fn()
+              .mockReturnValue({ mutations: [mockMutation], tokenStream: {} })
+            mutate = vi.fn().mockReturnValue('mutated code')
+          }
+        )
+        const bed = fakeTestBed(
+          baselineResult({
+            outcome: 'Passed',
+            testsRan: 1,
+            testMethodsPerLine: new Map([
+              [1, new Set(['TestClassTest.testMethodA'])],
+            ]),
+          })
+        )
+        bed.evaluate = vi.fn().mockRejectedValue(new Error('socket hang up'))
+        engine.testBed = bed
+
+        // Act
+        const result = await sut.process()
+
+        // Assert
+        expect(result.mutants[0].status).toBe('RuntimeError')
+        expect(sut.calculateScore(result)).toBe(0)
+      })
     })
 
     // Line/column conversion is now driven directly by ANTLR token metadata
@@ -3552,7 +3773,8 @@ describe('MutationTestingService', () => {
 
     describe('When spinner start/stop messages are verified', () => {
       const buildStandardMocks = () => {
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -3720,7 +3942,8 @@ describe('MutationTestingService', () => {
 
     describe('When progress messages during mutation loop are verified', () => {
       const buildMocksForMutationLoop = (testOutcome: 'Passed' | 'Failed') => {
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -3753,9 +3976,7 @@ describe('MutationTestingService', () => {
 
         // Assert — final progress update should contain the zombie message
         const updateCalls = vi.mocked(progress.update).mock.calls
-        const allInfos = updateCalls.map(
-          (call: [number, { info: string }]) => call[1].info
-        )
+        const allInfos = updateCalls.map(infoOf)
         expect(allInfos.some((info: string) => info.includes('zombie'))).toBe(
           true
         )
@@ -3770,9 +3991,7 @@ describe('MutationTestingService', () => {
 
         // Assert
         const updateCalls = vi.mocked(progress.update).mock.calls
-        const allInfos = updateCalls.map(
-          (call: [number, { info: string }]) => call[1].info
-        )
+        const allInfos = updateCalls.map(infoOf)
         expect(
           allInfos.some((info: string) => info.includes('mutant killed'))
         ).toBe(true)
@@ -3828,7 +4047,8 @@ describe('MutationTestingService', () => {
     describe('When progress messages for error classifications are verified', () => {
       it('Given compile error during mutation deployment, When processing, Then progress update shows compile error message with line number', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -3859,9 +4079,7 @@ describe('MutationTestingService', () => {
 
         // Assert — progress update should contain the compile error message
         const updateCalls = vi.mocked(progress.update).mock.calls
-        const allInfos = updateCalls.map(
-          (call: [number, { info: string }]) => call[1].info
-        )
+        const allInfos = updateCalls.map(infoOf)
         expect(
           allInfos.some((info: string) =>
             info.includes('compile error at line')
@@ -3877,7 +4095,8 @@ describe('MutationTestingService', () => {
 
       it('Given runtime error during mutation test, When processing, Then progress update shows runtime error message', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -3904,9 +4123,7 @@ describe('MutationTestingService', () => {
 
         // Assert
         const updateCalls = vi.mocked(progress.update).mock.calls
-        const allInfos = updateCalls.map(
-          (call: [number, { info: string }]) => call[1].info
-        )
+        const allInfos = updateCalls.map(infoOf)
         expect(
           allInfos.some(
             (info: string) =>
@@ -3920,7 +4137,8 @@ describe('MutationTestingService', () => {
     describe('When progress update for deploying mutation is verified', () => {
       it('Given mutation at line 1, When processing, Then progress update shows deploying message with replacement and line', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -3943,9 +4161,7 @@ describe('MutationTestingService', () => {
 
         // Assert
         const updateCalls = vi.mocked(progress.update).mock.calls
-        const allInfos = updateCalls.map(
-          (call: [number, { info: string }]) => call[1].info
-        )
+        const allInfos = updateCalls.map(infoOf)
         expect(
           allInfos.some((info: string) =>
             info.includes('Deploying "0" mutation at line 1')
@@ -3955,7 +4171,8 @@ describe('MutationTestingService', () => {
 
       it('Given mutation at line 1 with test methods, When processing, Then progress update shows running test methods message', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -3978,9 +4195,7 @@ describe('MutationTestingService', () => {
 
         // Assert
         const updateCalls = vi.mocked(progress.update).mock.calls
-        const allInfos = updateCalls.map(
-          (call: [number, { info: string }]) => call[1].info
-        )
+        const allInfos = updateCalls.map(infoOf)
         expect(
           allInfos.some(
             (info: string) =>
@@ -3997,7 +4212,8 @@ describe('MutationTestingService', () => {
         // Arrange — the bed brackets deployTime/testTime now, so
         // this test drives them straight through baseline.cost rather than
         // mocking timeExecution.
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -4028,7 +4244,8 @@ describe('MutationTestingService', () => {
         // above, with two mutations to exercise the groupCount multiplier.
         const secondMutation = { ...mockMutation, replacement: '1' }
 
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi.fn().mockReturnValue({
               mutations: [mockMutation, secondMutation],
@@ -4059,7 +4276,8 @@ describe('MutationTestingService', () => {
     describe('When zero mutations are generated, Then spinner stop message includes count', () => {
       it('Given no mutations generated, When processing, Then spinner stop shows "0 mutations generated"', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -4086,7 +4304,8 @@ describe('MutationTestingService', () => {
     describe('When buildMutantResult id format is verified', () => {
       it('Given a mutation, When building mutant result, Then id contains all expected parts in order', async () => {
         // Arrange — Use process flow to capture the result with known mutation token values
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -4117,7 +4336,8 @@ describe('MutationTestingService', () => {
     describe('When filterTestMethods filterSet is the excludeTestMethods set', () => {
       it('Given excludeTestMethods with multiple methods, When processing, Then excludes all listed methods', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -4174,7 +4394,8 @@ describe('MutationTestingService', () => {
     describe('When evaluateMutation constructs mutant id correctly', () => {
       it('Given error during mutation evaluation, When processing, Then error path id has same format as success path', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -4204,7 +4425,8 @@ describe('MutationTestingService', () => {
     describe('When buildDryRunResult id format is verified', () => {
       it('Given dry run, When processing, Then mutant id uses startToken fields for line/column/tokenIndex', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -4344,7 +4566,8 @@ describe('MutationTestingService', () => {
     describe('When progress messages contain error classification strings', () => {
       it('Given compile error, When processing, Then progress message starts with "Mutation result: "', async () => {
         // Arrange — kills StringLiteral mutant that removes the "Mutation result: " prefix
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -4375,9 +4598,7 @@ describe('MutationTestingService', () => {
 
         // Assert — full prefix "Mutation result: compile error at line" must be present
         const updateCalls = vi.mocked(progress.update).mock.calls
-        const allInfos = updateCalls.map(
-          (call: [number, { info: string }]) => call[1].info
-        )
+        const allInfos = updateCalls.map(infoOf)
         expect(
           allInfos.some((info: string) =>
             info.includes('Mutation result: compile error at line')
@@ -4387,7 +4608,8 @@ describe('MutationTestingService', () => {
 
       it('Given runtime error, When processing, Then progress message contains "(msg)" wrapper around error message', async () => {
         // Arrange — kills StringLiteral mutant that removes the "(${msg})" suffix from runtime error progress message
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -4414,9 +4636,7 @@ describe('MutationTestingService', () => {
 
         // Assert — progress message must be "Mutation result: runtime error (Network connection lost)"
         const updateCalls = vi.mocked(progress.update).mock.calls
-        const allInfos = updateCalls.map(
-          (call: [number, { info: string }]) => call[1].info
-        )
+        const allInfos = updateCalls.map(infoOf)
         expect(
           allInfos.some((info: string) =>
             info.includes(
@@ -4431,7 +4651,8 @@ describe('MutationTestingService', () => {
       it("Given outcome is 'Passed', When building result, Then status is 'Survived' not 'Killed'", async () => {
         // Arrange — kills EqualityOperator mutant: outcome === 'Passed' → outcome !== 'Passed'
         // If mutated to !==, outcome='Passed' would produce 'Killed' instead of 'Survived'
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -4464,7 +4685,8 @@ describe('MutationTestingService', () => {
 
       it("Given outcome is 'Failed', When building result, Then status is 'Killed' not 'Survived'", async () => {
         // Arrange — ensures both branches of the ternary are independently verified
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -4500,7 +4722,8 @@ describe('MutationTestingService', () => {
       it("Given outcome is 'Passed', When processing, Then progress message is 'zombie' (not 'mutant killed')", async () => {
         // Arrange — kills EqualityOperator mutant: outcome === 'Passed' → outcome !== 'Passed'
         // If mutated to !==, 'zombie' and 'mutant killed' would be swapped
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -4528,9 +4751,7 @@ describe('MutationTestingService', () => {
 
         // Assert — outcome 'Passed' → 'zombie' message; must NOT show 'mutant killed'
         const updateCalls = vi.mocked(progress.update).mock.calls
-        const allInfos = updateCalls.map(
-          (call: [number, { info: string }]) => call[1].info
-        )
+        const allInfos = updateCalls.map(infoOf)
         expect(allInfos.some((info: string) => info.includes('zombie'))).toBe(
           true
         )
@@ -4541,7 +4762,8 @@ describe('MutationTestingService', () => {
 
       it("Given outcome is 'Failed', When processing, Then progress message is 'mutant killed' (not 'zombie')", async () => {
         // Arrange — kills StringLiteral mutants for 'zombie' and 'mutant killed' strings
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -4569,9 +4791,7 @@ describe('MutationTestingService', () => {
 
         // Assert — outcome 'Failed' → 'mutant killed' message; must NOT show 'zombie'
         const updateCalls = vi.mocked(progress.update).mock.calls
-        const allInfos = updateCalls.map(
-          (call: [number, { info: string }]) => call[1].info
-        )
+        const allInfos = updateCalls.map(infoOf)
         expect(
           allInfos.some((info: string) => info.includes('mutant killed'))
         ).toBe(true)
@@ -4585,7 +4805,8 @@ describe('MutationTestingService', () => {
       it('Given an ordinary Killed mutant with no thrown error, When processing, Then statusReason is absent from mutant result', async () => {
         // Arrange — kills LogicalOperator mutant: classification.statusReason && {...} → || {...}
         // With ||, even when statusReason is undefined/falsy, the spread would still include it
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -4627,7 +4848,8 @@ describe('MutationTestingService', () => {
 
       it('Given CompileError, When processing, Then statusReason IS present on mutant result', async () => {
         // Arrange — ensures the truthy branch of classification.statusReason && {...} spreads the key
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -4669,7 +4891,8 @@ describe('MutationTestingService', () => {
       it('Given dryRun is explicitly false, When processing, Then mutations are executed (not dry run)', async () => {
         // Arrange — kills ?? → || mutation: false || false = false (same), but tests that false is
         // correctly passed through the ?? operator when dryRun is explicitly false
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -4722,7 +4945,8 @@ describe('MutationTestingService', () => {
         const mockComputeFn = vi
           .fn()
           .mockReturnValue({ mutations: [mockMutation], tokenStream: {} })
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = mockComputeFn
             mutate = vi.fn().mockReturnValue('mutated code')
@@ -4768,7 +4992,8 @@ describe('MutationTestingService', () => {
         const mockComputeFn = vi
           .fn()
           .mockReturnValue({ mutations: [mockMutation], tokenStream: {} })
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = mockComputeFn
             mutate = vi.fn().mockReturnValue('mutated code')
@@ -4849,7 +5074,8 @@ describe('MutationTestingService', () => {
     describe('Given a test run spanning multiple test classes that declare the same method name', () => {
       it('Given FooTest.testA passes and BarTest.testA fails, When evaluating the mutant covered only by FooTest.testA, Then the mutant is Survived', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -4939,7 +5165,8 @@ describe('MutationTestingService', () => {
             },
           },
         }
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi.fn().mockReturnValue({
               mutations: [mutationFoo, mutationBar],
@@ -5046,7 +5273,8 @@ describe('MutationTestingService', () => {
     describe('Given per-test attribution is computed from the success path', () => {
       it('Given a Survived mutant covered by two classes both reporting Pass, When processing, Then attribution.coveredBy is sorted lexicographically not insertion order', async () => {
         // Arrange — insertion order is FooTest then BarTest; sorted order is Bar then Foo
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -5109,7 +5337,8 @@ describe('MutationTestingService', () => {
 
       it('Given only FooTest.testA reports Fail and BarTest.testA never reports, When processing the mutant they both cover, Then killedBy lists only the observed kill and testsCompleted counts only what reported', async () => {
         // Arrange
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -5167,7 +5396,8 @@ describe('MutationTestingService', () => {
 
       it('Given the covering test method never reports and the run summary fails, When processing, Then the mutant is Killed but attribution.killedBy is empty', async () => {
         // Arrange — no per-method outcome at all; status comes purely from summaryFallback
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -5209,7 +5439,8 @@ describe('MutationTestingService', () => {
     describe('Given producer paths that deliberately emit no attribution', () => {
       it('Given a compile error during mutant deploy, When processing, Then the mutant carries no attribution', async () => {
         // Arrange — the only remaining update() caller is the mutant deploy.
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -5243,7 +5474,8 @@ describe('MutationTestingService', () => {
       it('Given the mutation line has no covering test methods recorded for it, When processing, Then the mutant carries no attribution', async () => {
         // Arrange — testMethodsPerLine covers a different line than
         // mockMutation's line 1, forcing the myMethods.size === 0 branch.
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi
               .fn()
@@ -5314,13 +5546,14 @@ describe('MutationTestingService', () => {
       ])
 
       const buildGroupedSut = (overrides: {
-        evaluate?: (...args: unknown[]) => Promise<unknown>
+        evaluate?: Mock<MutationTestBed['evaluate']>
         mutateMany?: (mutations: ApexMutation[]) => string
         // Leaves `mutationGrouping` off the parameter object entirely, so the
         // service has to fall back to its own default.
         omitGrouping?: boolean
       }) => {
-        vi.mocked(MutantGenerator).mockImplementation(
+        mockClassWith(
+          MutantGenerator,
           class {
             compute = vi.fn().mockReturnValue({
               mutations: groupedTwoMutations,
@@ -5768,13 +6001,14 @@ describe('MutationTestingService', () => {
       )
 
     beforeEach(() => {
-      vi.mocked(MutantGenerator).mockImplementation(
+      mockClassWith(
+        MutantGenerator,
         class {
           compute = vi
             .fn()
             .mockReturnValue({ mutations: [mockMutation], tokenStream: {} })
           mutate = vi.fn()
-        } as unknown as typeof MutantGenerator
+        }
       )
       engine.testBed = fakeTestBed(
         baselineResult({
@@ -5835,7 +6069,8 @@ describe('MutationTestingService', () => {
       vi.mocked(registeredMutatorNames).mockReturnValueOnce([
         'BoundaryCondition',
       ])
-      vi.mocked(MutantGenerator).mockImplementation(
+      mockClassWith(
+        MutantGenerator,
         class {
           compute = vi.fn().mockReturnValue({ mutations, tokenStream })
           mutate = vi.fn().mockReturnValue('mutated code')

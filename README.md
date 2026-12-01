@@ -355,7 +355,7 @@ sf apex mutation test run --apex-class MyClass --test-class MyClassTest --config
 
 #### Mutator Filtering
 
-Restrict which mutation operators are applied using include or exclude lists. Names are case-insensitive and match the operator names from the [Supported Mutation Operators](#supported-mutation-operators) table. Unknown names emit a warning and are skipped.
+Restrict which mutation operators are applied using include or exclude lists. Names are case-insensitive and match the operator names from the [Supported Mutation Operators](#supported-mutation-operators) table. Unknown names print a warning (name sanitized) and are skipped.
 
 ```sh
 # Only apply arithmetic and boundary mutations
@@ -591,7 +591,7 @@ A **CompileError** mutant means the mutated code failed to compile during deploy
 
 #### RuntimeError
 
-A **RuntimeError** means an unexpected error occurred during the mutation evaluation. These errors are the result of networking issues, authorization issues, or other issues not directly related to your code. Any thrown error the plugin can't specifically recognize as a compile failure falls into this status; it still counts as a kill in the score (see [Mutation Score](#mutation-score) below), only the reported label and reason differ from Killed.
+A **RuntimeError** means an unexpected error occurred during the mutation evaluation. These errors are the result of networking issues, authorization issues, or other issues not directly related to your code. Any thrown error the plugin can't specifically recognize as a compile failure falls into this status; it is left out of the score (see [Mutation Score](#mutation-score) below) because it says nothing about your tests, but the report keeps the status.
 
 **What to look for:** A high number of runtime errors may indicate connectivity or org stability issues. If you see many runtime errors, consider re-running the mutation test when the environment is more stable to get more accurate results.
 
@@ -612,10 +612,11 @@ An **Ignored** mutant was disabled by an `apex-mutation-testing` comment in the 
 The mutation score measures how effective your tests are at detecting code changes:
 
 ```text
-Score = (Killed + RuntimeError) / (Killed + RuntimeError + Survived + NoCoverage) * 100
+Score = Killed / (Killed + Survived + NoCoverage) * 100
 ```
 
 - **CompileError** mutants are excluded from the total since they represent invalid mutations, not test gaps.
+- **RuntimeError** mutants are excluded from the total too: the evaluation failed before the tests gave a verdict.
 - **Ignored** mutants are excluded from the total like CompileError: they were disabled by a comment and never run.
 - **Survived** and **NoCoverage** mutants lower your score because they represent undetected changes.
 

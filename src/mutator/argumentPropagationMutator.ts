@@ -6,6 +6,7 @@ import {
   extractArguments,
   resolveDotMethodCall,
   resolveExpressionApexType,
+  sourceText,
 } from './astUtils.js'
 import { BaseListener } from './baseListener.js'
 
@@ -94,7 +95,7 @@ export class ArgumentPropagationMutator extends BaseListener {
         this.typeRegistry!
       )
       if (argType === returnType) {
-        this.createMutationFromParserRuleContext(ctx, arg.text)
+        this.createMutationFromParserRuleContext(ctx, sourceText(arg))
       }
     }
   }

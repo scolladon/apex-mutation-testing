@@ -2,7 +2,6 @@ import { ParserRuleContext } from 'antlr4ts'
 import {
   ApexLexer,
   ApexParser,
-  ApexParserListener,
   CaseInsensitiveInputStream,
   CommonTokenStream,
   ParseTreeWalker,
@@ -61,10 +60,7 @@ describe('NullReturnMutator Integration', () => {
 
       const listener = new MutationListener([nullReturnMutator], coveredLines)
 
-      ParseTreeWalker.DEFAULT.walk(
-        listener as ApexParserListener,
-        tree as ParserRuleContext
-      )
+      ParseTreeWalker.DEFAULT.walk(listener, tree as ParserRuleContext)
 
       const mutations = listener.getMutations()
 
@@ -108,10 +104,7 @@ describe('NullReturnMutator Integration', () => {
 
       const listener = new MutationListener([nullReturnMutator], coveredLines)
 
-      ParseTreeWalker.DEFAULT.walk(
-        listener as ApexParserListener,
-        tree as ParserRuleContext
-      )
+      ParseTreeWalker.DEFAULT.walk(listener, tree as ParserRuleContext)
 
       const mutations = listener.getMutations()
 
@@ -155,10 +148,7 @@ describe('NullReturnMutator Integration', () => {
 
       const listener = new MutationListener([nullReturnMutator], coveredLines)
 
-      ParseTreeWalker.DEFAULT.walk(
-        listener as ApexParserListener,
-        tree as ParserRuleContext
-      )
+      ParseTreeWalker.DEFAULT.walk(listener, tree as ParserRuleContext)
 
       const mutations = listener.getMutations()
 
@@ -204,10 +194,7 @@ describe('NullReturnMutator Integration', () => {
 
       const listener = new MutationListener([nullReturnMutator], coveredLines)
 
-      ParseTreeWalker.DEFAULT.walk(
-        listener as ApexParserListener,
-        tree as ParserRuleContext
-      )
+      ParseTreeWalker.DEFAULT.walk(listener, tree as ParserRuleContext)
 
       const mutations = listener.getMutations()
 
@@ -251,10 +238,7 @@ describe('NullReturnMutator Integration', () => {
 
       const listener = new MutationListener([nullReturnMutator], coveredLines)
 
-      ParseTreeWalker.DEFAULT.walk(
-        listener as ApexParserListener,
-        tree as ParserRuleContext
-      )
+      ParseTreeWalker.DEFAULT.walk(listener, tree as ParserRuleContext)
 
       const mutations = listener.getMutations()
 
@@ -298,10 +282,7 @@ describe('NullReturnMutator Integration', () => {
 
       const listener = new MutationListener([nullReturnMutator], coveredLines)
 
-      ParseTreeWalker.DEFAULT.walk(
-        listener as ApexParserListener,
-        tree as ParserRuleContext
-      )
+      ParseTreeWalker.DEFAULT.walk(listener, tree as ParserRuleContext)
 
       const mutations = listener.getMutations()
 
@@ -338,10 +319,7 @@ describe('NullReturnMutator Integration', () => {
 
       const listener = new MutationListener([nullReturnMutator], coveredLines)
 
-      ParseTreeWalker.DEFAULT.walk(
-        listener as ApexParserListener,
-        tree as ParserRuleContext
-      )
+      ParseTreeWalker.DEFAULT.walk(listener, tree as ParserRuleContext)
 
       const mutations = listener.getMutations()
 

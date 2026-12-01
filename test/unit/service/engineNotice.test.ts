@@ -1,6 +1,10 @@
 import { Messages } from '@salesforce/core'
 import type { Spinner } from '@salesforce/sf-plugins-core'
-import { reportEngineNotice } from '../../../src/service/engineNotice.js'
+import type { Mock } from 'vitest'
+import {
+  type OutputSink,
+  reportEngineNotice,
+} from '../../../src/service/engineNotice.js'
 
 // Relocated verbatim from mutationTestingService.test.ts's "When the adapter
 // reports a synchronous transport fallback" describe block: the
@@ -10,7 +14,7 @@ import { reportEngineNotice } from '../../../src/service/engineNotice.js'
 describe('reportEngineNotice', () => {
   let spinnerStub: Spinner
   let messagesMock: Messages<string>
-  let sinkStub: ReturnType<typeof vi.fn>
+  let sinkStub: Mock<OutputSink>
 
   beforeEach(() => {
     spinnerStub = {
@@ -39,7 +43,7 @@ describe('reportEngineNotice', () => {
       ),
     } as unknown as Messages<string>
 
-    sinkStub = vi.fn()
+    sinkStub = vi.fn<OutputSink>()
   })
 
   it('then should announce the reason through the injected output sink after pausing the spinner', () => {

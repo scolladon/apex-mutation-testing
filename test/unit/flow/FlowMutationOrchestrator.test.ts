@@ -1,5 +1,6 @@
 import { Messages } from '@salesforce/core'
 import type { Progress, Spinner } from '@salesforce/sf-plugins-core'
+import type { Mock } from 'vitest'
 import { FlowMutantGenerator } from '../../../src/flow/FlowMutantGenerator.js'
 import { FlowMutationOrchestrator } from '../../../src/flow/FlowMutationOrchestrator.js'
 import type { FlowMutation, FlowMutator } from '../../../src/flow/types.js'
@@ -10,12 +11,16 @@ import {
   FlowTestPinError,
   FlowVersionGuardError,
 } from '../../../src/port/flowErrors.js'
-import type { FlowSource } from '../../../src/port/flowSourceProvider.js'
+import type {
+  FlowSource,
+  FlowSourceProvider,
+} from '../../../src/port/flowSourceProvider.js'
 import type {
   FlowBaseline,
   FlowMutantVerdict,
   FlowTestBed,
 } from '../../../src/port/flowTestBed.js'
+import type { OutputSink } from '../../../src/service/engineNotice.js'
 import {
   calculateMutationScore,
   FLOW_SCORE_POLICY,
@@ -69,7 +74,8 @@ describe('FlowMutationOrchestrator', () => {
   let progress: Progress
   let testBed: { [K in keyof FlowTestBed]: ReturnType<typeof vi.fn> }
   let engine: FlowEngineBundle
-  let readFlow: ReturnType<typeof vi.fn>
+  let readFlow: Mock<FlowSourceProvider['readFlow']>
+  let outputSink: Mock<OutputSink>
 
   const sut = (mutators: FlowMutator[] = [fixedMutator(1)]) =>
     new FlowMutationOrchestrator(
@@ -78,7 +84,8 @@ describe('FlowMutationOrchestrator', () => {
       engine,
       messages,
       undefined,
-      new FlowMutantGenerator(mutators)
+      new FlowMutantGenerator(mutators),
+      outputSink
     )
 
   const run = (mutators?: FlowMutator[], overrides = {}) =>
@@ -88,7 +95,13 @@ describe('FlowMutationOrchestrator', () => {
       ...overrides,
     })
 
+  const unknownNameAnnouncements = () =>
+    outputSink.mock.calls.filter(([text]) =>
+      String(text).includes('Unknown mutator name')
+    )
+
   beforeEach(() => {
+    outputSink = vi.fn<OutputSink>()
     spinner = { start: vi.fn(), stop: vi.fn() } as unknown as Spinner
     progress = {
       start: vi.fn(),
@@ -96,7 +109,9 @@ describe('FlowMutationOrchestrator', () => {
       finish: vi.fn(),
       stop: vi.fn(),
     } as unknown as Progress
-    readFlow = vi.fn().mockResolvedValue(source())
+    readFlow = vi
+      .fn<FlowSourceProvider['readFlow']>()
+      .mockResolvedValue(source())
     testBed = {
       prepare: vi.fn().mockImplementation(async (_source, hooks) => {
         hooks.onPreparing()
@@ -197,26 +212,20 @@ describe('FlowMutationOrchestrator', () => {
       }
     )
 
-    it('Given mutator names no mutator answers to, When run, Then each is warned about as the Apex command does', async () => {
-      // Arrange
-      const warn = vi
-        .spyOn(process, 'emitWarning')
-        .mockImplementation(() => undefined)
-
+    it('Given mutator names no mutator answers to, When run, Then each is announced on the output as the Apex command does', async () => {
       // Act
       const result = await run(undefined, {
         excludeMutators: ['NoSuchMutator', 'FixedMutator', 'Bad\u001b[31m'],
       }).catch((error: unknown) => error)
 
       // Assert
-      expect(warn.mock.calls).toEqual([
-        ["Unknown mutator name: 'NoSuchMutator' — skipping"],
-        ["Unknown mutator name: 'Bad [31m' — skipping"],
+      expect(unknownNameAnnouncements()).toEqual([
+        ["Unknown mutator name: 'NoSuchMutator' — skipping\n"],
+        ["Unknown mutator name: 'Bad [31m' — skipping\n"],
       ])
       expect(result).toEqual(
         new Error('All mutators have been excluded by configuration')
       )
-      warn.mockRestore()
     })
 
     it('Given a filter leaving no mutator, When run, Then it fails before the org is read', async () => {
@@ -228,34 +237,22 @@ describe('FlowMutationOrchestrator', () => {
       expect(spinner.start).not.toHaveBeenCalled()
     })
 
-    it('Given no mutator filter, When run, Then nothing is warned about', async () => {
-      // Arrange
-      const warn = vi
-        .spyOn(process, 'emitWarning')
-        .mockImplementation(() => undefined)
-
+    it('Given no mutator filter, When run, Then nothing is announced', async () => {
       // Act
       await run()
 
       // Assert
-      expect(warn).not.toHaveBeenCalled()
-      warn.mockRestore()
+      expect(unknownNameAnnouncements()).toEqual([])
     })
 
-    it('Given the same unknown name twice in two spellings, When run, Then it is warned about once', async () => {
-      // Arrange
-      const warn = vi
-        .spyOn(process, 'emitWarning')
-        .mockImplementation(() => undefined)
-
+    it('Given the same unknown name twice in two spellings, When run, Then it is announced once', async () => {
       // Act
       await run(undefined, { excludeMutators: ['Nope', 'NOPE', 'nopemutator'] })
 
       // Assert
-      expect(warn.mock.calls).toEqual([
-        ["Unknown mutator name: 'Nope' — skipping"],
+      expect(unknownNameAnnouncements()).toEqual([
+        ["Unknown mutator name: 'Nope' — skipping\n"],
       ])
-      warn.mockRestore()
     })
 
     it('Given the flow named in another case than the org spells it, When generating, Then the messages use the org spelling', async () => {
