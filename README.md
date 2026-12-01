@@ -201,6 +201,8 @@ Direct compilation is passed over in two cases, which go straight to a container
 
 The compile check before the baseline takes the same route as the mutants, so the time estimate reflects it.
 
+Every route saves the class at the API version it already has, whatever version the connection uses: a class saved at 66.0 stays at 66.0 through the compile check, each mutant and the rollback. `--api-version` sets the version of the plugin's requests, not the class's. A class saved at a version the Apex SOAP API no longer serves (31.0 is the oldest it serves today) cannot be compiled directly; the plugin says so once and deploys it through a metadata container, which keeps its version.
+
 ### Local Execution With aer
 
 Mutation testing is the worst case for a Salesforce org: one deployment and one test run **per mutant**, hundreds of times, against a remote system with governor limits and API quotas. [aer](https://aertest.com) is a local Apex runtime from October Swimmer, and `aer server` exposes a Salesforce-compatible API — so the plugin can run against it with **no flag and no change in how you invoke it**.
@@ -254,6 +256,15 @@ aer's compiler is an independent implementation of Salesforce's, and mutation te
 Use **aer v1.3.12 or later**, where our E2E fixture scores identically against a local server and against an org — all 57 mutants, status for status.
 
 CI runs the E2E fixture against the latest aer release on every pull request, status for status against the org snapshot; the v1.3.12 floor is verified by hand at each plugin release. Parity is not guaranteed for every Apex construct. The number you publish or gate on should still come from an org, and a local run that disagrees with an org run on a mutant's status is [an aer bug worth reporting](https://github.com/octoberswimmer/aer-dist/issues).
+
+#### Known divergences
+
+Observed with aer against an org on the same source:
+
+- aer does not enforce `final` on `++` and `--`: the org throws `System.FinalException`, aer runs the statement.
+- aer compiles code the org rejects as ill-typed, such as `return new List<T>()` where a `T` is expected, or `String * String`.
+- A mutant hot-deployed into a running `aer server` can be reported killed when its tests pass under `aer test` and on a freshly started server.
+- Mutant generation differs on private inner classes.
 
 #### Namespaces
 

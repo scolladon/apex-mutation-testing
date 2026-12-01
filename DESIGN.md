@@ -1289,6 +1289,18 @@ The route does not carry two kinds of deploy:
 
 And it is unavailable when the call fails without a verdict: a backend without the Apex SOAP API (the local aer server answers `501 Operation not implemented`), a refused request, an answer that is not a compile result. A SOAP fault is reported by its own sentence rather than by its envelope.
 
+**API version.** `compileClasses` saves the class at the version of the URL it is posted to, whatever version the class had; the container routes keep the class's own version. Measured on an org whose maximum and connection version were 68.0, with a class saved at 66.0:
+
+| Request | Class `ApiVersion` after |
+|---|---|
+| `compileClasses` at 68.0 (the connection's version) | 68 |
+| `compileClasses` at 66.0 | 66 |
+| `compileClasses` at 31.0 | 31 |
+| composite container submit | 66 |
+| `compileClasses` at 69.0 (above the org's maximum) or 30.0 (retired) | refused with `UNSUPPORTED_API_VERSION`, class unchanged |
+
+So `ApexClassCompiler.compile` takes the class's `Body` and `ApiVersion` and posts at `ApexClass.ApiVersion` (read with the body, spelled `toFixed(1)` in the URL), never at the connection's version; `--api-version` governs the version of requests only. Nothing else changes: the container routes already keep the version. A version the SOAP endpoint refuses fails the call without a verdict, so the route is unavailable like any other — given up for the run with one notice — and the composite route deploys the class at its own version.
+
 **Container deploy.** The Tooling API **MetadataContainer** pattern: a container, the class as its member, a deploy request, then polling, wrapped in a `try { … } finally { deleteContainer(id) }` so orphaned containers don't accumulate on the target org. The two container routes differ only in how those three records are submitted:
 
 - **`CompositeContainerRoute` submits them in one composite request**, all or none (`ApexClassRepository.submitInOneRequest`, then `completeDeploy`). It saved about 270 ms per deploy on a Developer Edition org (416 ms against 687 ms) and nothing measurable on a scratch org (364 ms against 377 ms). Only the submission can make the route unavailable: a submission that did not go through created nothing, so it says nothing about the class and leaves nothing to clean. Only the refused step says why (every other one answers `PROCESSING_HALTED`), so its code and message are the reason reported.
