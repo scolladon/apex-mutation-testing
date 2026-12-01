@@ -2,6 +2,13 @@
 
 <!-- markdownlint-disable MD024 -->
 
+## [2.1.0](https://github.com/scolladon/apex-mutation-testing/compare/v2.0.0...v2.1.0) (2026-12-01)
+
+
+### Features
+
+* disable mutants with apex-mutation-testing comments ([#174](https://github.com/scolladon/apex-mutation-testing/issues/174)) ([c070810](https://github.com/scolladon/apex-mutation-testing/commit/c070810278cc5286da066c888a2b55a8164241a3))
+
 ## [2.0.0](https://github.com/scolladon/apex-mutation-testing/compare/v1.10.0...v2.0.0) (2026-11-30)
 
 

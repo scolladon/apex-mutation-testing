@@ -1,7 +1,7 @@
 {
   "name": "apex-mutation-testing",
   "description": "Apex mutation testing plugin",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "dependencies": {
     "@oclif/core": "5.1.12",
     "@salesforce/apex-node": "9.1.19",
