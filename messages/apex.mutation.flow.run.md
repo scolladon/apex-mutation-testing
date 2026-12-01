@@ -370,6 +370,10 @@ Flow '%s' contains Screen elements. Screen Flows cannot be tested with FlowTests
 
 No mutations could be generated for Flow '%s': none of its elements is one the mutators change (decision conditions, assignments, formulas, the record trigger, elements between connectors), or they are only on its Async Path.
 
+# info.unknownMutatorName
+
+Unknown mutator name: '%s' — skipping
+
 # error.allMutatorsExcluded
 
 All mutators have been excluded by configuration

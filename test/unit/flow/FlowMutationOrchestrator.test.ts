@@ -70,6 +70,7 @@ describe('FlowMutationOrchestrator', () => {
   let testBed: { [K in keyof FlowTestBed]: ReturnType<typeof vi.fn> }
   let engine: FlowEngineBundle
   let readFlow: ReturnType<typeof vi.fn>
+  let outputSink: ReturnType<typeof vi.fn>
 
   const sut = (mutators: FlowMutator[] = [fixedMutator(1)]) =>
     new FlowMutationOrchestrator(
@@ -78,7 +79,8 @@ describe('FlowMutationOrchestrator', () => {
       engine,
       messages,
       undefined,
-      new FlowMutantGenerator(mutators)
+      new FlowMutantGenerator(mutators),
+      outputSink
     )
 
   const run = (mutators?: FlowMutator[], overrides = {}) =>
@@ -88,7 +90,13 @@ describe('FlowMutationOrchestrator', () => {
       ...overrides,
     })
 
+  const unknownNameAnnouncements = () =>
+    outputSink.mock.calls.filter(([text]) =>
+      String(text).includes('Unknown mutator name')
+    )
+
   beforeEach(() => {
+    outputSink = vi.fn()
     spinner = { start: vi.fn(), stop: vi.fn() } as unknown as Spinner
     progress = {
       start: vi.fn(),
@@ -198,25 +206,19 @@ describe('FlowMutationOrchestrator', () => {
     )
 
     it('Given mutator names no mutator answers to, When run, Then each is warned about as the Apex command does', async () => {
-      // Arrange
-      const warn = vi
-        .spyOn(process, 'emitWarning')
-        .mockImplementation(() => undefined)
-
       // Act
       const result = await run(undefined, {
         excludeMutators: ['NoSuchMutator', 'FixedMutator', 'Bad\u001b[31m'],
       }).catch((error: unknown) => error)
 
       // Assert
-      expect(warn.mock.calls).toEqual([
-        ["Unknown mutator name: 'NoSuchMutator' — skipping"],
-        ["Unknown mutator name: 'Bad [31m' — skipping"],
+      expect(unknownNameAnnouncements()).toEqual([
+        ["Unknown mutator name: 'NoSuchMutator' — skipping\n"],
+        ["Unknown mutator name: 'Bad [31m' — skipping\n"],
       ])
       expect(result).toEqual(
         new Error('All mutators have been excluded by configuration')
       )
-      warn.mockRestore()
     })
 
     it('Given a filter leaving no mutator, When run, Then it fails before the org is read', async () => {
@@ -229,33 +231,21 @@ describe('FlowMutationOrchestrator', () => {
     })
 
     it('Given no mutator filter, When run, Then nothing is warned about', async () => {
-      // Arrange
-      const warn = vi
-        .spyOn(process, 'emitWarning')
-        .mockImplementation(() => undefined)
-
       // Act
       await run()
 
       // Assert
-      expect(warn).not.toHaveBeenCalled()
-      warn.mockRestore()
+      expect(unknownNameAnnouncements()).toEqual([])
     })
 
     it('Given the same unknown name twice in two spellings, When run, Then it is warned about once', async () => {
-      // Arrange
-      const warn = vi
-        .spyOn(process, 'emitWarning')
-        .mockImplementation(() => undefined)
-
       // Act
       await run(undefined, { excludeMutators: ['Nope', 'NOPE', 'nopemutator'] })
 
       // Assert
-      expect(warn.mock.calls).toEqual([
-        ["Unknown mutator name: 'Nope' — skipping"],
+      expect(unknownNameAnnouncements()).toEqual([
+        ["Unknown mutator name: 'Nope' — skipping\n"],
       ])
-      warn.mockRestore()
     })
 
     it('Given the flow named in another case than the org spells it, When generating, Then the messages use the org spelling', async () => {

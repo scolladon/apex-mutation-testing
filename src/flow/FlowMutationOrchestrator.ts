@@ -148,14 +148,14 @@ export class FlowMutationOrchestrator {
     }
   }
 
-  // As in the Apex command: a name no mutator answers to is warned about and
+  // As in the Apex command: a name no mutator answers to is announced and
   // skipped, and a filter that leaves no mutator at all is an error — both
   // known before the org is read.
   private checkMutatorFilter(parameters: FlowMutationParameters): void {
     const filter = this.filterOf(parameters)
     for (const name of this.generator.unknownNames(filter)) {
-      process.emitWarning(
-        `Unknown mutator name: '${sanitizeForDisplay(name)}' — skipping`
+      this.outputSink(
+        `${this.messages.getMessage('info.unknownMutatorName', [sanitizeForDisplay(name)])}\n`
       )
     }
     if (!this.generator.selectsAny(filter)) {

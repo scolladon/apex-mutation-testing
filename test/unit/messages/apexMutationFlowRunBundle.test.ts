@@ -96,4 +96,11 @@ describe('apex.mutation.flow.run message bundle', () => {
       messages.getMessage('info.CommandSuccess', ['66.66666666666667'])
     ).toBe('Mutation score: 66.66666666666667%')
   })
+
+  it('Given an unknown mutator name, When rendered, Then it reads exactly like the Apex command', () => {
+    // Act & Assert
+    expect(messages.getMessage('info.unknownMutatorName', ['Nope'])).toBe(
+      "Unknown mutator name: 'Nope' — skipping"
+    )
+  })
 })
