@@ -46,6 +46,28 @@ describe('LogicalOperatorDeletionMutator Integration', () => {
     })
   })
 
+  describe('Given an && whose left operand holds spaced tokens', () => {
+    it('Then the replacements keep the source spacing', () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public Boolean test() {
+            return a instanceof String && b;
+          }
+        }
+      `
+
+      // Act
+      const mutations = parseAndMutate(code, new Set([4]))
+
+      // Assert
+      expect(mutations.map(m => m.replacement)).toEqual([
+        'a instanceof String',
+        'b',
+      ])
+    })
+  })
+
   describe('Given Apex code with && where right operand is true (identity)', () => {
     it('Then should generate only 1 mutation: left operand (skipping equivalent → left)', () => {
       // Arrange

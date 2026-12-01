@@ -6,6 +6,7 @@ import {
   AssignExpressionContext,
 } from 'apex-parser'
 import { TypeRegistry } from '../type/TypeRegistry.js'
+import { sourceText } from './astUtils.js'
 import { BaseListener } from './baseListener.js'
 
 export class ArithmeticOperatorDeletionMutator extends BaseListener {
@@ -59,7 +60,12 @@ export class ArithmeticOperatorDeletionMutator extends BaseListener {
           rightOperand.text
         )
       ) {
-        this.createMutation(ctx.start, ctx.stop, ctx.text, leftOperand.text)
+        this.createMutation(
+          ctx.start,
+          ctx.stop,
+          ctx.text,
+          sourceText(leftOperand)
+        )
       }
       // Skip "→ right" when left is the identity element (identity OP b = b)
       if (
@@ -68,7 +74,12 @@ export class ArithmeticOperatorDeletionMutator extends BaseListener {
           leftOperand.text
         )
       ) {
-        this.createMutation(ctx.start, ctx.stop, ctx.text, rightOperand.text)
+        this.createMutation(
+          ctx.start,
+          ctx.stop,
+          ctx.text,
+          sourceText(rightOperand)
+        )
       }
     }
   }

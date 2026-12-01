@@ -148,6 +148,28 @@ describe('ArithmeticOperatorDeletionMutator Integration', () => {
     })
   })
 
+  describe('Given a + whose right operand is a spaced conditional', () => {
+    it('Then the replacements keep the source spacing', async () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public Integer test() {
+            return x + (a instanceof String ? 1 : 2);
+          }
+        }
+      `
+
+      // Act
+      const mutations = await parseAndMutateTypeAware(code, new Set([4]))
+
+      // Assert
+      expect(mutations.map(m => m.replacement)).toEqual([
+        'x',
+        '(a instanceof String ? 1 : 2)',
+      ])
+    })
+  })
+
   describe('Given type-aware mode with Integer variable addition', () => {
     it('Then should generate mutations for numeric addition', async () => {
       // Arrange
