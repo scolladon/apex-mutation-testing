@@ -210,31 +210,51 @@ const apply = (
   }
 }
 
-const stateAt = (
-  line: number,
-  placed: PlacedDirectives
-): Map<string, DisablingComment> => {
-  const state = new Map<string, DisablingComment>()
-  const ranges = placed.ranges.filter(d => d.anchorLine < line)
-  const nextLines = placed.nextLinesByTarget.get(line) ?? []
-  for (const directive of [...ranges, ...nextLines]) {
+type DisabledState = ReadonlyMap<string, DisablingComment>
+
+const overlayNextLines = (
+  rangeState: DisabledState,
+  nextLines: readonly Directive[]
+): DisabledState => {
+  const state = new Map(rangeState)
+  for (const directive of nextLines) {
     apply(state, directive)
   }
   return state
+}
+
+// One forward sweep over the sorted lines: ranges are in source order, so the
+// range state only grows by the directives passed since the previous line.
+const statesByLine = (
+  lines: readonly number[],
+  placed: PlacedDirectives
+): Map<number, DisabledState> => {
+  const rangeState = new Map<string, DisablingComment>()
+  const states = new Map<number, DisabledState>()
+  let passed = 0
+  for (const line of lines) {
+    while (placed.ranges[passed]?.anchorLine < line) {
+      apply(rangeState, placed.ranges[passed++])
+    }
+    const nextLines = placed.nextLinesByTarget.get(line) ?? []
+    states.set(line, overlayNextLines(rangeState, nextLines))
+  }
+  return states
 }
 
 const disablingCommentsOf = (
   mutations: readonly RegisteredMutation[],
   placed: PlacedDirectives
 ): Map<ApexMutation, DisablingComment> => {
-  const stateByLine = new Map<number, Map<string, DisablingComment>>()
+  const lineOf = (mutation: RegisteredMutation) =>
+    mutation.target.startToken.line
+  const lines = [...new Set(mutations.map(lineOf))].sort((a, b) => a - b)
+  const states = statesByLine(lines, placed)
   const disabled = new Map<ApexMutation, DisablingComment>()
   for (const mutation of mutations) {
-    const line = mutation.target.startToken.line
-    if (!stateByLine.has(line)) {
-      stateByLine.set(line, stateAt(line, placed))
-    }
-    const comment = stateByLine.get(line)!.get(fold(mutation.registryName))
+    const comment = states
+      .get(lineOf(mutation))!
+      .get(fold(mutation.registryName))
     if (comment) {
       disabled.set(mutation, comment)
     }

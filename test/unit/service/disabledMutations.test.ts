@@ -292,6 +292,35 @@ describe('findDisabledMutations', () => {
       // Assert
       expect([...result.disabled.keys()]).toEqual([following])
     })
+    it('Given mutations listed out of line order across a disable and restore, When finding, Then each line gets the range state of its own position', () => {
+      // Arrange
+      const stream = tokenStreamOf(
+        classOf(
+          `${D} disable NullReturn`,
+          'Integer l3;',
+          'Integer l4;',
+          'Integer l5;',
+          'Integer l6;',
+          'Integer l7;',
+          'Integer l8;',
+          'Integer l9;',
+          `${D} restore NullReturn`,
+          'Integer l11;'
+        )
+      )
+      const insideOnNine = mutationOn(stream, 9, 'NullReturn')
+      const afterOnEleven = mutationOn(stream, 11, 'NullReturn')
+
+      // Act
+      const result = findDisabledMutations(
+        [afterOnEleven, insideOnNine],
+        stream,
+        NAMES
+      )
+
+      // Assert
+      expect([...result.disabled.keys()]).toEqual([insideOnNine])
+    })
   })
 
   describe('Given problematic directives', () => {
