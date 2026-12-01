@@ -22,6 +22,9 @@ const VERBS = ['disable', 'restore'] as const
 
 type Verb = (typeof VERBS)[number]
 
+const isVerb = (word: string | undefined): word is Verb =>
+  VERBS.some(verb => verb === word)
+
 const NOT_A_DIRECTIVE = { kind: 'not-a-directive' } as const
 const MALFORMED = { kind: 'malformed' } as const
 
@@ -62,8 +65,8 @@ export const readDisableComment = (
   if (keyword.toLowerCase() !== DIRECTIVE_KEYWORD) {
     return NOT_A_DIRECTIVE
   }
-  const verb = rawVerb?.toLowerCase() as Verb | undefined
-  if (verb === undefined || !VERBS.includes(verb)) {
+  const verb = rawVerb?.toLowerCase()
+  if (!isVerb(verb)) {
     return MALFORMED
   }
   const isNextLine = rest[0]?.toLowerCase() === NEXT_LINE
