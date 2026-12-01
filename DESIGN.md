@@ -882,6 +882,8 @@ A hybrid campaign (some groups synchronous, some asynchronous) finishes **sooner
 ```text
 BaseListener (abstract behavior)
   ├─ createMutation(startToken, endToken, text, replacement)
+  │     (replacements are cut from the source span with astUtils `sourceText`;
+  │      identity and type checks keep reading token text)
   ├─ createMutationFromParserRuleContext(ctx, replacement)
   ├─ createMutationFromTerminalNode(node, replacement)
   └─ getEnclosingMethodName(ctx)
@@ -1366,7 +1368,7 @@ deploy is also the cheapest request the plugin can still make.
             ┌───────────┼───────────┐
             │           │           │
         CompileError  Valid      RuntimeError
-        Ignored       Mutants    (counted as killed)
+        Ignored       Mutants    (excluded)
         (excluded)
                         │
               ┌─────────┼─────────┐
@@ -1374,12 +1376,12 @@ deploy is also the cheapest request the plugin can still make.
            Killed              Survived
           (detected)          (undetected)
 
-  Score = |Killed ∪ RuntimeError| / |Valid Mutants| × 100
+  Score = |Killed| / |Valid Mutants| × 100
 
-  Where Valid Mutants = All Mutants - CompileErrors - Ignored
+  Where Valid Mutants = All Mutants - CompileErrors - RuntimeErrors - Ignored
 ```
 
-A higher score means the test suite is better at detecting mutations. `RuntimeError` is counted as killed because a runtime exception indicates the test detected a problem. `Ignored` mutants — disabled by a source comment, never run (see [Disable Comments](#disable-comments)) — leave the denominator like `CompileError`: `APEX_SCORE_POLICY.excluded` is `{ CompileError, Ignored }`. A run whose every mutant is ignored never reaches scoring (the all-disabled guard errors first).
+A higher score means the test suite is better at detecting mutations. `RuntimeError` is left out of the score because the evaluation threw before the tests gave a verdict (a network or authorization failure says nothing about the tests); the report keeps the status. `Ignored` mutants — disabled by a source comment, never run (see [Disable Comments](#disable-comments)) — leave the denominator like `CompileError`: `APEX_SCORE_POLICY.excluded` is `{ CompileError, RuntimeError, Ignored }`. A run whose every mutant is ignored never reaches scoring (the all-disabled guard errors first).
 
 ---
 
@@ -1810,11 +1812,7 @@ it.
 ### Scoring
 
 `calculateMutationScore` (`src/service/mutationScore.ts`) is the one formula both commands
-use — unrounded, so a `--threshold` means the same on both. Only the policy differs: Apex
-counts `RuntimeError` as detected, because an exception thrown while its tests run is in the
-common case the mutant's own; a Flow fault during a FlowTest comes back as an ordinary failing
-row (`Killed`), so a Flow `RuntimeError` can only be a transport failure, and it leaves the
-denominator instead of inflating the score.
+use — unrounded, so a `--threshold` means the same on both. Both commands leave `RuntimeError` out of the denominator: a thrown error is a failed evaluation, not a verdict. A Flow fault during a FlowTest comes back as an ordinary failing row (`Killed`), so a Flow `RuntimeError` can only be a transport failure.
 
 ### FlowTest execution
 
@@ -2168,7 +2166,7 @@ compiled, so a guard there would be asserting against the lexer, not against an 
 
 ### Mutator Registry
 
-`MutantGenerator` maintains a `MUTATOR_REGISTRY` array mapping `MutatorName` constants to factory functions. `filterRegistry()` unifies include/exclude into a single code path: build a `Set<string>` of normalized names, then `MUTATOR_REGISTRY.filter(entry => isInclude ? match : !match)`. Case-insensitive matching. Unknown names trigger a warning. All mutators excluded → error.
+`MutantGenerator` maintains a `MUTATOR_REGISTRY` array mapping `MutatorName` constants to factory functions. `filterRegistry()` unifies include/exclude into a single code path: build a `Set<string>` of normalized names, then `MUTATOR_REGISTRY.filter(entry => isInclude ? match : !match)`. Case-insensitive matching. Unknown names trigger a warning. All mutators excluded → error. The warning goes through the spinner for Apex and the `OutputSink` for Flow, from the `info.unknownMutatorName` bundle key, with the name sanitized; it no longer uses `process.emitWarning`. The listener's optional `visitErrorNode` member is declared type-only (`declare visitErrorNode?`), so no suppression directive is needed.
 
 Disable comments name mutators by the same registry names, so each mutation has to carry one. `ApexMutation.mutationName` is the mutator's class name (`BoundaryConditionMutator`), which is not the registry name (`BoundaryCondition`). `compute()` stamps the registry name after the walk: `RegisteredMutation = ApexMutation & { registryName }`, looked up in a `constructor.name → entry.name` map built from the very instances it created for that run (`stampRegistryNames()`). The lookup is by exact class identity, never by stripping a suffix, so `BaseListener`, `ApexMutation` and the mutators are unchanged. `registeredMutatorNames()` exposes the full registry's names to the comment engine, so `all` and name validation do not depend on the run's mutator filter.
 

@@ -355,7 +355,7 @@ sf apex mutation test run --apex-class MyClass --test-class MyClassTest --config
 
 #### Mutator Filtering
 
-Restrict which mutation operators are applied using include or exclude lists. Names are case-insensitive and match the operator names from the [Supported Mutation Operators](#supported-mutation-operators) table. Unknown names emit a warning and are skipped.
+Restrict which mutation operators are applied using include or exclude lists. Names are case-insensitive and match the operator names from the [Supported Mutation Operators](#supported-mutation-operators) table. Unknown names print a warning (name sanitized) and are skipped.
 
 ```sh
 # Only apply arithmetic and boundary mutations
