@@ -1,6 +1,7 @@
 import type { Connection } from '@salesforce/core'
 import { z } from 'zod'
 import { escapeXmlText } from '../../flow/xml/FlowXmlDom.js'
+import type { ApexClass } from '../../type/ApexClass.js'
 import { DeploymentFailedError } from './apexClassRepository.js'
 
 // The Apex SOAP API's compileClasses compiles and saves a class in the one
@@ -37,6 +38,13 @@ const answerSchema = z.object({
 
 type CompileResult = z.infer<typeof resultSchema>
 
+type CompilableClass = Pick<ApexClass, 'Body' | 'ApiVersion'>
+
+// compileClasses saves the class at the version of the URL it is posted to,
+// so the URL carries the class's own version, never the connection's.
+const soapPath = (apiVersion: number): string =>
+  `/services/Soap/s/${apiVersion.toFixed(1)}`
+
 // An XML parser reads a raw CRLF as a bare LF, which would save the class
 // with other line endings than the ones it was given; a character reference
 // carries the carriage return through.
@@ -62,12 +70,12 @@ const readableFailure = (failure: unknown): unknown => {
 export class ApexClassCompiler {
   constructor(private readonly connection: Connection) {}
 
-  // Resolves once the org compiled and saved `body`. Rejects with a
+  // Resolves once the org compiled and saved `Body` at `ApiVersion`. Rejects with a
   // DeploymentFailedError when the org refuses the source — worded exactly
   // as a container deploy words it, and nothing is saved — and with any
   // other error when the call did not produce a compile result at all.
-  public async compile(body: string): Promise<void> {
-    const result = this.resultOf(await this.post(body))
+  public async compile({ Body, ApiVersion }: CompilableClass): Promise<void> {
+    const result = this.resultOf(await this.post(Body, ApiVersion))
     if (result.success === 'false') {
       const problems = [result.problems].flat()
       throw new DeploymentFailedError(
@@ -81,11 +89,11 @@ export class ApexClassCompiler {
     }
   }
 
-  private async post(body: string): Promise<unknown> {
+  private async post(body: string, apiVersion: number): Promise<unknown> {
     try {
       return await this.connection.request({
         method: 'POST',
-        url: `/services/Soap/s/${this.connection.getApiVersion()}`,
+        url: soapPath(apiVersion),
         headers: {
           'content-type': 'text/xml; charset=UTF-8',
           SOAPAction: '""',

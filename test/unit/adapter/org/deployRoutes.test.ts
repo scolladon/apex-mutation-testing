@@ -115,7 +115,7 @@ describe('DirectCompileRoute', () => {
   })
 
   describe('an attempt', () => {
-    it('Given a body the org compiles, When attempted, Then the body alone is compiled and the class is deployed', async () => {
+    it('Given an own-namespace class saved at 66, When attempted, Then the compiler receives the body and version of that class and the class is deployed', async () => {
       // Arrange
       const sut = build()
 
@@ -124,7 +124,7 @@ describe('DirectCompileRoute', () => {
 
       // Assert
       expect(result).toEqual(DEPLOYED)
-      expect(compiler.compile).toHaveBeenCalledExactlyOnceWith(ownClass.Body)
+      expect(compiler.compile).toHaveBeenCalledExactlyOnceWith(ownClass)
     })
 
     it('Given a body the org refuses to compile, When attempted, Then the refusal is thrown: it is the answer about that body, not about the route', async () => {

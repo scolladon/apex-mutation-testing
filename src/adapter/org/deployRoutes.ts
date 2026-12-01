@@ -74,7 +74,7 @@ export class DirectCompileRoute implements DeployRoute {
 
   public async attempt({ apexClass }: DeployRequest): Promise<RouteOutcome> {
     try {
-      await this.compiler.compile(apexClass.Body)
+      await this.compiler.compile(apexClass)
       return DEPLOYED
     } catch (failure: unknown) {
       // A refusal to compile is the answer about this body, and any other

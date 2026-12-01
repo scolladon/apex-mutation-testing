@@ -19,6 +19,12 @@ const SAVED = answer({
   success: 'true',
 })
 
+const CLASS_API_VERSION = 66
+const compilable = (Body: string) => ({
+  Body,
+  ApiVersion: CLASS_API_VERSION,
+})
+
 describe('ApexClassCompiler', () => {
   let requestMock: ReturnType<typeof vi.fn>
   let sut: ApexClassCompiler
@@ -33,25 +39,35 @@ describe('ApexClassCompiler', () => {
   })
 
   describe('Given a class body', () => {
-    it('When compiling, Then one compileClasses call is posted to the Apex SOAP endpoint of the connection API version', async () => {
-      // Act
-      await sut.compile('public class Mutation {}')
+    it.each([
+      [66, '66.0'],
+      [31, '31.0'],
+      [30, '30.0'],
+    ])(
+      'Given a class saved at %s and a connection at 68.0, When compiling, Then one compileClasses call is posted to the Apex SOAP endpoint of version %s',
+      async (version, expected) => {
+        // Act
+        await sut.compile({
+          Body: 'public class Mutation {}',
+          ApiVersion: version,
+        })
 
-      // Assert
-      expect(requestMock).toHaveBeenCalledOnce()
-      expect(requestMock.mock.calls[0][0]).toMatchObject({
-        method: 'POST',
-        url: '/services/Soap/s/68.0',
-        headers: {
-          'content-type': 'text/xml; charset=UTF-8',
-          SOAPAction: '""',
-        },
-      })
-    })
+        // Assert
+        expect(requestMock).toHaveBeenCalledOnce()
+        expect(requestMock.mock.calls[0][0]).toMatchObject({
+          method: 'POST',
+          url: `/services/Soap/s/${expected}`,
+          headers: {
+            'content-type': 'text/xml; charset=UTF-8',
+            SOAPAction: '""',
+          },
+        })
+      }
+    )
 
     it('When compiling, Then the envelope carries the session and the body as one script', async () => {
       // Act
-      await sut.compile('public class Mutation {}')
+      await sut.compile(compilable('public class Mutation {}'))
 
       // Assert
       expect(requestMock.mock.calls[0][0].body).toBe(
@@ -69,7 +85,7 @@ describe('ApexClassCompiler', () => {
       const body = "if (a < b && c > d) {\r\n  s = '&';\r\n}"
 
       // Act
-      await sut.compile(body)
+      await sut.compile(compilable(body))
 
       // Assert
       expect(requestMock.mock.calls[0][0].body).toContain(
@@ -80,7 +96,7 @@ describe('ApexClassCompiler', () => {
     it('When the org saves it, Then compile resolves', async () => {
       // Act & Assert
       await expect(
-        sut.compile('public class Mutation {}')
+        sut.compile(compilable('public class Mutation {}'))
       ).resolves.toBeUndefined()
     })
   })
@@ -106,7 +122,7 @@ describe('ApexClassCompiler', () => {
 
       // Act
       const caught = await sut
-        .compile('public class Mutation { Integer broken = ; }')
+        .compile(compilable('public class Mutation { Integer broken = ; }'))
         .catch((error: unknown) => error)
 
       // Assert
@@ -130,7 +146,7 @@ describe('ApexClassCompiler', () => {
       )
 
       // Act & Assert
-      await expect(sut.compile('broken')).rejects.toThrow(
+      await expect(sut.compile(compilable('broken'))).rejects.toThrow(
         "Deployment failed:\n[classes/Mutation.cls:2:51] Unexpected token ';'.\n[classes/Mutation.cls:38:2] Invalid type: Strin"
       )
     })
@@ -152,7 +168,7 @@ describe('ApexClassCompiler', () => {
 
         // Act
         const caught = await sut
-          .compile('public class Mutation {}')
+          .compile(compilable('public class Mutation {}'))
           .catch((error: unknown) => error)
 
         // Assert
@@ -172,9 +188,9 @@ describe('ApexClassCompiler', () => {
       requestMock.mockRejectedValue(failure)
 
       // Act & Assert
-      await expect(sut.compile('public class Mutation {}')).rejects.toBe(
-        failure
-      )
+      await expect(
+        sut.compile(compilable('public class Mutation {}'))
+      ).rejects.toBe(failure)
     })
 
     it('When the endpoint answers with a SOAP fault, Then compile rejects with the sentence of the fault and keeps the raw failure as its cause', async () => {
@@ -187,7 +203,7 @@ describe('ApexClassCompiler', () => {
 
       // Act
       const caught = await sut
-        .compile('public class Mutation {}')
+        .compile(compilable('public class Mutation {}'))
         .catch((error: unknown) => error)
 
       // Assert
@@ -206,9 +222,9 @@ describe('ApexClassCompiler', () => {
       requestMock.mockRejectedValue(lookAlike)
 
       // Act & Assert
-      await expect(sut.compile('public class Mutation {}')).rejects.toBe(
-        lookAlike
-      )
+      await expect(
+        sut.compile(compilable('public class Mutation {}'))
+      ).rejects.toBe(lookAlike)
     })
   })
 })
