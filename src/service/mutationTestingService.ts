@@ -27,6 +27,11 @@ import {
   testMethodOf,
 } from '../type/TestMethodId.js'
 import { ConfigReader } from './configReader.js'
+import { formatDisableCommentProblems } from './disableCommentMessage.js'
+import {
+  type DisablingComment,
+  findDisabledMutations,
+} from './disabledMutations.js'
 import {
   type OutputSink,
   renderOrgDetail,
@@ -38,6 +43,8 @@ import {
   MutantGenerator,
   type MutatorFilter,
   mutatorFilterNarrows,
+  type RegisteredMutation,
+  registeredMutatorNames,
 } from './mutantGenerator.js'
 import {
   assembleGroups,
@@ -601,7 +608,8 @@ export class MutationTestingService {
     coveredLines: Set<number>,
     typeAnalysis: TypeAnalysisResult
   ): {
-    mutations: ApexMutation[]
+    mutations: RegisteredMutation[]
+    disabled: ReadonlyMap<ApexMutation, DisablingComment>
     mutantGenerator: MutantGenerator
     tokenStream: CommonTokenStream
   } {
@@ -627,8 +635,41 @@ export class MutationTestingService {
       throw this.buildNoMutationsError(coveredLines, mutatorFilter)
     }
 
-    this.spinner.stop(`${mutations.length} mutations generated`)
-    return { mutations, mutantGenerator, tokenStream }
+    const disabled = this.readDirectives(mutations, tokenStream)
+    return { mutations, disabled, mutantGenerator, tokenStream }
+  }
+
+  private readDirectives(
+    mutations: RegisteredMutation[],
+    tokenStream: CommonTokenStream
+  ): ReadonlyMap<ApexMutation, DisablingComment> {
+    const { disabled, problems } = findDisabledMutations(
+      mutations,
+      tokenStream,
+      registeredMutatorNames()
+    )
+    // Stop first: announceSkips reuses this spinner.
+    this.spinner.stop(this.generatedLine(mutations.length, disabled.size))
+    this.announceSkips(
+      formatDisableCommentProblems(problems, this.apexClassName, this.messages)
+    )
+    if (disabled.size === mutations.length) {
+      throw new Error(
+        this.messages.getMessage('error.allMutationsDisabled', [
+          String(mutations.length),
+          this.apexClassName,
+        ])
+      )
+    }
+    return disabled
+  }
+
+  private generatedLine(total: number, disabledCount: number): string {
+    if (disabledCount === 0) return `${total} mutations generated`
+    return this.messages.getMessage('info.mutationsGeneratedWithDisabled', [
+      String(total),
+      String(disabledCount),
+    ])
   }
 
   // An empty mutation set is almost never "the mutators found nothing" — far

@@ -17,6 +17,9 @@ import {
 
 vi.mock('node:fs/promises')
 vi.mock('../../../src/service/mutantGenerator.js')
+vi.mock('../../../src/service/disabledMutations.js', () => ({
+  findDisabledMutations: vi.fn(() => ({ disabled: new Map(), problems: [] })),
+}))
 vi.mock('../../../src/service/typeDiscoverer.js')
 
 // ConfigReader and MutationTestingService were each individually green while
