@@ -1,4 +1,5 @@
 import { Messages } from '@salesforce/core'
+import { formatDisableCommentProblems } from '../../../src/service/disableCommentMessage.js'
 import { formatSkippedTestClass } from '../../../src/service/skippedTestClassMessage.js'
 import { SkippedTestClass } from '../../../src/type/SkippedTestClass.js'
 
@@ -402,6 +403,66 @@ describe('apex.mutation.test.run message bundle', () => {
     // covered count is the misleading figure issue #161 was about.
     expect(sut).toBe(
       "No mutations could be generated for 'PersonDataService'. 12 eligible line(s) but no mutable patterns found."
+    )
+  })
+
+  it('Given an unknown mutator name in a comment, When formatted against the real bundle, Then the exact shipped sentence is produced', () => {
+    // Act
+    const sut = formatDisableCommentProblems(
+      [{ kind: 'unknown-mutator', line: 12, name: 'Foo' }],
+      'Mutation',
+      messages
+    )
+
+    // Assert
+    expect(sut).toEqual([
+      "Unknown mutator name 'Foo' in an apex-mutation-testing comment at line 12 of 'Mutation' — skipping",
+    ])
+  })
+
+  it('Given a malformed comment, When formatted against the real bundle, Then the exact shipped sentence is produced', () => {
+    // Act
+    const sut = formatDisableCommentProblems(
+      [{ kind: 'malformed', line: 8 }],
+      'Mutation',
+      messages
+    )
+
+    // Assert
+    expect(sut).toEqual([
+      "Ignoring the apex-mutation-testing comment at line 8 of 'Mutation': expected 'disable|restore [next-line] all|Mutator[,Mutator…][: reason]'",
+    ])
+  })
+
+  it('Given a disabled mutant, When info.disabledByComment is rendered against the real bundle, Then the exact shipped sentence is produced', () => {
+    // Act
+    const sut = messages.getMessage('info.disabledByComment', ['8'])
+
+    // Assert
+    expect(sut).toBe('Disabled by an apex-mutation-testing comment at line 8')
+  })
+
+  it('Given some disabled mutations, When info.mutationsGeneratedWithDisabled is rendered against the real bundle, Then the exact shipped sentence is produced', () => {
+    // Act
+    const sut = messages.getMessage('info.mutationsGeneratedWithDisabled', [
+      '42',
+      '5',
+    ])
+
+    // Assert
+    expect(sut).toBe('42 mutations generated (5 disabled by comments)')
+  })
+
+  it('Given every mutation disabled, When error.allMutationsDisabled is rendered against the real bundle, Then the exact shipped sentence is produced', () => {
+    // Act
+    const sut = messages.getMessage('error.allMutationsDisabled', [
+      '3',
+      'Mutation',
+    ])
+
+    // Assert
+    expect(sut).toBe(
+      "All 3 mutation(s) generated for 'Mutation' are disabled by apex-mutation-testing comments. Remove or narrow a disable comment to run any mutant."
     )
   })
 
