@@ -1,5 +1,10 @@
 import { ParserRuleContext } from 'antlr4ts'
+import type { ParseTree } from 'antlr4ts/tree/ParseTree.js'
 import {
+  ApexLexer,
+  ApexParser,
+  CaseInsensitiveInputStream,
+  CommonTokenStream,
   DotMethodCallContext,
   ExpressionListContext,
   MethodDeclarationContext,
@@ -9,6 +14,7 @@ import {
   getEnclosingMethodName,
   resolveDotMethodCall,
   resolveExpressionApexType,
+  sourceText,
 } from '../../../src/mutator/astUtils.js'
 import { APEX_TYPE, type ApexMethod } from '../../../src/type/ApexMethod.js'
 import { TestUtil } from '../../utils/testUtil.js'
@@ -787,5 +793,113 @@ describe('astUtils', () => {
       expect(result).toBe(APEX_TYPE.BOOLEAN)
       expect(result).not.toBeNull()
     })
+  })
+
+  describe('sourceText', () => {
+    const parse = <T>(source: string, rule: (parser: ApexParser) => T): T =>
+      rule(
+        new ApexParser(
+          new CommonTokenStream(
+            new ApexLexer(new CaseInsensitiveInputStream('test', source))
+          )
+        )
+      )
+
+    it('Given an expression with spaces and a block comment, When read, Then returns the source as written', () => {
+      // Arrange
+      const ctx = parse('a /* keep */ + b', p => p.expression())
+
+      // Act
+      const result = sourceText(ctx)
+
+      // Assert
+      expect(result).toBe('a /* keep */ + b')
+    })
+
+    it('Given a case-insensitive stream, When read, Then returns the original case', () => {
+      // Arrange
+      const ctx = parse('a instanceof String', p => p.expression())
+
+      // Act
+      const result = sourceText(ctx)
+
+      // Assert
+      expect(result).toBe('a instanceof String')
+    })
+
+    it('Given a terminal node, When read, Then returns its token text', () => {
+      // Arrange
+      const terminal = parse('a + b', p => p.expression()).getChild(1)
+
+      // Act
+      const result = sourceText(terminal)
+
+      // Assert
+      expect(result).toBe('+')
+    })
+
+    it('Given a node that is not a rule context but carries a span, When read, Then returns its own text', () => {
+      // Arrange
+      const real = parse('a + b', p => p.expression())
+      const node = {
+        text: 'joined',
+        start: real.start,
+        stop: real.stop,
+      } as unknown as ParseTree
+
+      // Act
+      const result = sourceText(node)
+
+      // Assert
+      expect(result).toBe('joined')
+    })
+
+    it('Given a rule context without a stop token, When read, Then returns its joined text', () => {
+      // Arrange
+      const ctx = parse('a + b', p => p.expression())
+      ctx._stop = undefined
+
+      // Act
+      const result = sourceText(ctx)
+
+      // Assert
+      expect(result).toBe('a+b')
+    })
+
+    it('Given a rule context whose tokens carry no input stream, When read, Then returns its joined text', () => {
+      // Arrange
+      const ctx = new ParserRuleContext()
+      ctx._start = TestUtil.createToken()
+      ctx._stop = TestUtil.createToken()
+
+      // Act
+      const result = sourceText(ctx)
+
+      // Assert
+      expect(result).toBe('')
+    })
+
+    it.each([
+      ['a instanceof String', 'expression'],
+      ['new T().c', 'expression'],
+      ['(a ? 1 : 2)', 'expression'],
+      ["'a' + new T().s", 'expression'],
+      ['a\n  + b', 'expression'],
+      ['{ Integer q = 1; }', 'block'],
+    ] as const)(
+      'Given the comment-free sub-tree %j, When read, Then only whitespace differs from the joined text',
+      (source, rule) => {
+        // Arrange
+        const ctx = parse(source, p =>
+          rule === 'block' ? p.block() : p.expression()
+        )
+
+        // Act
+        const result = sourceText(ctx)
+
+        // Assert
+        expect(result.replace(/\s+/g, '')).toBe(ctx.text)
+      }
+    )
   })
 })

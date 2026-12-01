@@ -116,7 +116,7 @@ describe('Mutation generation without directives', () => {
       ['VoidMethodCallMutator', 10, 8, 120, ''],
       ['NakedReceiverMutator', 10, 8, 120, 'm'],
       ['ExperimentalSwitchMutator', 13, 12, 154, ''],
-      ['ExperimentalSwitchMutator', 13, 22, 158, "{Stringz='';}"],
+      ['ExperimentalSwitchMutator', 13, 22, 158, "{ String z = ''; }"],
       ['InvertNegativesMutator', 11, 18, 131, '++p'],
       ['IncrementMutator', 11, 19, 132, '--'],
       ['RemoveIncrementsMutator', 11, 19, 132, 'p'],

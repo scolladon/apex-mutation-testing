@@ -83,8 +83,12 @@ describe('ExperimentalSwitchMutator Integration', () => {
       expect(removeMutation?.target.text).toContain('whenelse')
 
       // Check duplicate-first-into-else mutation
+      const firstCaseBlock = code.slice(
+        code.indexOf('{', code.indexOf('when 1')),
+        code.indexOf('}', code.indexOf('handle1();')) + 1
+      )
       const duplicateMutation = mutations.find(
-        m => m.replacement === '{handle1();}'
+        m => m.replacement === firstCaseBlock
       )
       expect(duplicateMutation).toBeDefined()
       expect(duplicateMutation?.target.text).toBe('{handleDefault();}')
@@ -274,6 +278,49 @@ describe('ExperimentalSwitchMutator Integration', () => {
 
       // Assert
       expect(mutations.length).toBe(0)
+    })
+  })
+
+  const spacedFixture = (clauses: string) => `
+public class TestClass {
+  public void test(Integer x) {
+    switch on x {
+      ${clauses}
+    }
+  }
+}
+`
+
+  describe('Given a switch whose first case block is spaced and an else clause', () => {
+    it('Then the else duplicate keeps the source spacing', () => {
+      // Arrange
+      const code = spacedFixture(
+        'when 1 { Integer q = 1; } when else { Integer r = 2; }'
+      )
+
+      // Act
+      const mutations = parseAndMutate(code, new Set([4, 5, 6]))
+
+      // Assert
+      const duplicate = mutations.find(m => m.replacement !== '')
+      expect(duplicate?.replacement).toBe('{ Integer q = 1; }')
+    })
+  })
+
+  describe('Given two spaced when-clauses', () => {
+    it('Then the swap replacement keeps the source spacing', () => {
+      // Arrange
+      const code = spacedFixture(
+        'when 1 { Integer p = 1; } when 2 { Integer q = 2; }'
+      )
+
+      // Act
+      const mutations = parseAndMutate(code, new Set([4, 5, 6]))
+
+      // Assert
+      expect(mutations.map(m => m.replacement)).toEqual([
+        'when 2 { Integer p = 1; }when 1 { Integer q = 2; }',
+      ])
     })
   })
 })

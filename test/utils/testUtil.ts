@@ -165,7 +165,7 @@ export const TestUtil = {
       channel: 0,
       startIndex: 0,
       stopIndex: 0,
-      inputStream: null,
+      inputStream: undefined,
     } as unknown as Token
   },
 

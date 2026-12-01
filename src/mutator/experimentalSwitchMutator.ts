@@ -1,4 +1,5 @@
 import { ParserRuleContext } from 'antlr4ts'
+import { sourceText } from './astUtils.js'
 import { BaseListener } from './baseListener.js'
 
 interface WhenControlContext extends ParserRuleContext {
@@ -46,7 +47,7 @@ export class ExperimentalSwitchMutator extends BaseListener {
         if (firstCaseBlock?.text && elseBlock) {
           this.createMutationFromParserRuleContext(
             elseBlock,
-            firstCaseBlock.text
+            sourceText(firstCaseBlock)
           )
         }
       }
@@ -81,7 +82,7 @@ export class ExperimentalSwitchMutator extends BaseListener {
         // Create atomic swap: replace entire span of both when clauses
         // with swapped values (keeping blocks in original positions)
         const originalText = currentCase.text + nextCase.text
-        const swappedText = `when ${nextValue.text} ${currentBlock.text}when ${currentValue.text} ${nextBlock.text}`
+        const swappedText = `when ${sourceText(nextValue)} ${sourceText(currentBlock)}when ${sourceText(currentValue)} ${sourceText(nextBlock)}`
 
         if (
           currentCase.start &&
