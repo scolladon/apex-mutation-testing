@@ -230,6 +230,10 @@ it contributed no covered lines
 
 it does not compile%s
 
+# info.unknownMutatorName
+
+Unknown mutator name: '%s' — skipping
+
 # info.unknownMutatorInComment
 
 Unknown mutator name '%s' in an apex-mutation-testing comment at line %s of '%s' — skipping

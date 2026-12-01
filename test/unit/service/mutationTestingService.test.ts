@@ -19,6 +19,7 @@ import {
   MutantGenerator,
   mutatorFilterNarrows,
   registeredMutatorNames,
+  unknownMutatorNames,
 } from '../../../src/service/mutantGenerator.js'
 import { MutationTestingService } from '../../../src/service/mutationTestingService.js'
 import {
@@ -47,10 +48,12 @@ vi.mock('../../../src/service/disableCommentMessage.js', () => ({
   formatDisableCommentProblems: vi.fn(() => []),
 }))
 vi.mock('../../../src/service/typeDiscoverer.js')
-const { mutatorFilterNarrows: realMutatorFilterNarrows } =
-  await vi.importActual<
-    typeof import('../../../src/service/mutantGenerator.js')
-  >('../../../src/service/mutantGenerator.js')
+const {
+  mutatorFilterNarrows: realMutatorFilterNarrows,
+  unknownMutatorNames: realUnknownMutatorNames,
+} = await vi.importActual<
+  typeof import('../../../src/service/mutantGenerator.js')
+>('../../../src/service/mutantGenerator.js')
 vi.mock('../../../src/service/timeUtils.js')
 vi.mock('../../../src/service/typeMatcher.js')
 // Partial mock — keep buildAdjacency/decideExactOutcome real so the
@@ -201,6 +204,7 @@ describe('MutationTestingService', () => {
         'error.noMutationsAfterSkipPatterns': `No mutations could be generated for '${args?.[0]}'. All ${args?.[1]} candidate line(s) were excluded by --skip-patterns.`,
         'error.noMutationsForMutatorFilter': `No mutations could be generated for '${args?.[0]}'. ${args?.[1]} line(s) are eligible but no enabled mutator matched them. Widen --include-mutators or drop --exclude-mutators.`,
         'error.compilabilityCheckFailed': `The Apex class '${args?.[0]}' does not compile on the target org. Fix compilation errors before running mutation testing.\nError: ${args?.[1]}`,
+        'info.unknownMutatorName': `Unknown mutator name: '${args?.[0]}' — skipping`,
         'info.timeEstimate': `Estimated time: ${args?.[0]}`,
         'info.timeEstimateBreakdown': `Deploy: ${args?.[0]}/mutant | Test: ${args?.[1]}/mutant | Mutants: ${args?.[2]}`,
         'info.aggregatedCoverageOnly':
@@ -237,6 +241,7 @@ describe('MutationTestingService', () => {
     // no-mutation diagnosis must consult the REAL registry — otherwise these
     // tests assert a mock's opinion of whether a filter narrowed anything.
     vi.mocked(mutatorFilterNarrows).mockImplementation(realMutatorFilterNarrows)
+    vi.mocked(unknownMutatorNames).mockImplementation(realUnknownMutatorNames)
 
     vi.mocked(formatDuration).mockReturnValue('~5s')
     vi.mocked(formatRemainingTime).mockReturnValue('Remaining: ~5s | ')
@@ -2719,6 +2724,123 @@ describe('MutationTestingService', () => {
         await expect(filteredSut.process()).rejects.toThrow(
           "No test coverage found for 'TestClass'."
         )
+      })
+    })
+
+    describe('When the mutator filter names mutators that do not exist', () => {
+      const GENERATING = 'Generating mutants for "TestClass" ApexClass'
+      const arrange = (
+        includeMutators: string[] | undefined,
+        mockComputeFn = vi
+          .fn()
+          .mockReturnValue({ mutations: [mockMutation], tokenStream: {} })
+      ) => {
+        vi.mocked(MutantGenerator).mockImplementation(
+          class {
+            compute = mockComputeFn
+            mutate = vi.fn().mockReturnValue('mutated code')
+          }
+        )
+        engine.testBed = fakeTestBed(
+          baselineResult({
+            outcome: 'Passed',
+            testsRan: 1,
+            testMethodsPerLine: new Map([
+              [1, new Set(['TestClassTest.testMethodA'])],
+            ]),
+          })
+        )
+        return new MutationTestingService(
+          progress,
+          spinner,
+          engine,
+          {
+            apexClassName: 'TestClass',
+            apexTestClassNames: ['TestClassTest'],
+            testClassResolutions: resolutionsFor(['TestClassTest']),
+            includeMutators,
+          } as MutationRunParameter,
+          messagesMock
+        )
+      }
+      const startCallIndex = (sentence: string): number =>
+        spinner.start.mock.calls.findIndex(call => call[0] === sentence)
+
+      it('Given an unknown include name, When processing, Then the sentence is announced before the generating spinner', async () => {
+        // Arrange
+        const sut = arrange(['ArithmeticOperator', 'Nope'])
+
+        // Act
+        await sut.process()
+
+        // Assert
+        const sentence = "Unknown mutator name: 'nope' — skipping"
+        expect(spinner.start).toHaveBeenCalledWith(sentence, undefined, {
+          stdout: true,
+        })
+        expect(startCallIndex(sentence)).toBeGreaterThanOrEqual(0)
+        expect(
+          spinner.start.mock.invocationCallOrder[startCallIndex(sentence)]
+        ).toBeLessThan(
+          spinner.start.mock.invocationCallOrder[startCallIndex(GENERATING)]
+        )
+      })
+
+      it.each([
+        ['Bad\u001b[31m', 'bad [31m'],
+        ['a\u0007b', 'a b'],
+        ['Line Two', 'line two'],
+      ])(
+        'Given the name %j, When processing, Then the announced name is folded to %j',
+        async (raw, folded) => {
+          // Arrange
+          const sut = arrange([raw])
+
+          // Act
+          await sut.process()
+
+          // Assert
+          expect(spinner.start).toHaveBeenCalledWith(
+            `Unknown mutator name: '${folded}' — skipping`,
+            undefined,
+            { stdout: true }
+          )
+        }
+      )
+
+      it('Given every mutator excluded by compute, When processing, Then the sentence precedes compute and the error surfaces', async () => {
+        // Arrange
+        const mockComputeFn = vi.fn().mockImplementation(() => {
+          throw new Error('All mutators have been excluded by configuration')
+        })
+        const sut = arrange(['Nope'], mockComputeFn)
+
+        // Act
+        const result = sut.process()
+
+        // Assert
+        await expect(result).rejects.toBeInstanceOf(Error)
+        await expect(result).rejects.toThrow(
+          'All mutators have been excluded by configuration'
+        )
+        const sentence = "Unknown mutator name: 'nope' — skipping"
+        expect(
+          spinner.start.mock.invocationCallOrder[startCallIndex(sentence)]
+        ).toBeLessThan(mockComputeFn.mock.invocationCallOrder[0])
+      })
+
+      it('GUARD Given no include or exclude, When processing, Then no unknown mutator sentence is announced', async () => {
+        // Arrange
+        const sut = arrange(undefined)
+
+        // Act
+        await sut.process()
+
+        // Assert
+        const announced = spinner.start.mock.calls.map(call => String(call[0]))
+        expect(
+          announced.some(text => text.includes('Unknown mutator name'))
+        ).toBe(false)
       })
     })
 
