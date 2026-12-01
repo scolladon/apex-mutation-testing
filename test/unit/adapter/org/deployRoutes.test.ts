@@ -19,9 +19,12 @@ import type { ApexClass } from '../../../../src/type/ApexClass.js'
 
 const ORG_NAMESPACE = 'namespaced'
 
+const CLASS_API_VERSION = 66
+
 const ownClass: ApexClass = {
   Id: '01pOwn',
   Body: 'public class Own {}',
+  ApiVersion: CLASS_API_VERSION,
   NamespacePrefix: ORG_NAMESPACE,
 }
 
@@ -58,6 +61,7 @@ describe('DirectCompileRoute', () => {
         const apexClass: ApexClass = {
           Id: '01p',
           Body: 'class A {}',
+          ApiVersion: CLASS_API_VERSION,
           NamespacePrefix: classNamespace,
         }
 
@@ -83,6 +87,7 @@ describe('DirectCompileRoute', () => {
         const apexClass: ApexClass = {
           Id: '01pForeign',
           Body: 'public class Foreign {}',
+          ApiVersion: CLASS_API_VERSION,
           NamespacePrefix: classNamespace,
         }
 
