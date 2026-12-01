@@ -1,7 +1,6 @@
 import {
   ApexLexer,
   ApexParser,
-  ApexParserListener,
   CaseInsensitiveInputStream,
   CommonTokenStream,
   ParseTreeWalker,
@@ -19,7 +18,7 @@ describe('IncrementMutator Integration', () => {
     const incrementMutator = new IncrementMutator()
     const listener = new MutationListener([incrementMutator], coveredLines)
 
-    ParseTreeWalker.DEFAULT.walk(listener as ApexParserListener, tree)
+    ParseTreeWalker.DEFAULT.walk(listener, tree)
     return listener.getMutations()
   }
 

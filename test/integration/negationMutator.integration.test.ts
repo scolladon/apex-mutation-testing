@@ -1,7 +1,6 @@
 import {
   ApexLexer,
   ApexParser,
-  ApexParserListener,
   CaseInsensitiveInputStream,
   CommonTokenStream,
   ParseTreeWalker,
@@ -26,7 +25,7 @@ describe('NegationMutator Integration', () => {
     const negationMutator = new NegationMutator(typeRegistry)
     const listener = new MutationListener([negationMutator], coveredLines)
 
-    ParseTreeWalker.DEFAULT.walk(listener as ApexParserListener, tree)
+    ParseTreeWalker.DEFAULT.walk(listener, tree)
     return listener.getMutations()
   }
 

@@ -1,7 +1,6 @@
 import {
   ApexLexer,
   ApexParser,
-  ApexParserListener,
   CaseInsensitiveInputStream,
   CommonTokenStream,
   ParseTreeWalker,
@@ -19,7 +18,7 @@ describe('VoidMethodCallMutator Integration', () => {
     const voidMethodCallMutator = new VoidMethodCallMutator()
     const listener = new MutationListener([voidMethodCallMutator], coveredLines)
 
-    ParseTreeWalker.DEFAULT.walk(listener as ApexParserListener, tree)
+    ParseTreeWalker.DEFAULT.walk(listener, tree)
     return listener.getMutations()
   }
 

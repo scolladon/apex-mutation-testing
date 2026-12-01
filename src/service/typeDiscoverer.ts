@@ -38,7 +38,6 @@ const delimiterDepthDelta = (ch: string): number => {
   return 0
 }
 
-// @ts-ignore: ANTLR listener implementing only the hooks we need
 class TypeDiscoverListener implements ApexParserListener {
   private _methodTypeTable: Map<string, ApexMethod> = new Map()
   private _variableScopes: Map<string, Map<string, string>> = new Map()

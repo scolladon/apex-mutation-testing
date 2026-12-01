@@ -2,7 +2,6 @@ import { ParserRuleContext } from 'antlr4ts'
 import {
   ApexLexer,
   ApexParser,
-  ApexParserListener,
   CaseInsensitiveInputStream,
   CommonTokenStream,
   ParseTreeWalker,
@@ -44,10 +43,7 @@ describe('InlineConstantMutator Integration', () => {
         [inlineConstantMutator],
         coveredLines
       )
-      ParseTreeWalker.DEFAULT.walk(
-        listener as ApexParserListener,
-        tree as ParserRuleContext
-      )
+      ParseTreeWalker.DEFAULT.walk(listener, tree as ParserRuleContext)
 
       // Act
       const mutations = listener.getMutations()
@@ -88,10 +84,7 @@ describe('InlineConstantMutator Integration', () => {
         [inlineConstantMutator],
         coveredLines
       )
-      ParseTreeWalker.DEFAULT.walk(
-        listener as ApexParserListener,
-        tree as ParserRuleContext
-      )
+      ParseTreeWalker.DEFAULT.walk(listener, tree as ParserRuleContext)
 
       // Act
       const mutations = listener.getMutations()
@@ -132,10 +125,7 @@ describe('InlineConstantMutator Integration', () => {
         [inlineConstantMutator],
         coveredLines
       )
-      ParseTreeWalker.DEFAULT.walk(
-        listener as ApexParserListener,
-        tree as ParserRuleContext
-      )
+      ParseTreeWalker.DEFAULT.walk(listener, tree as ParserRuleContext)
 
       // Act
       const mutations = listener.getMutations()
@@ -177,10 +167,7 @@ describe('InlineConstantMutator Integration', () => {
         [inlineConstantMutator],
         coveredLines
       )
-      ParseTreeWalker.DEFAULT.walk(
-        listener as ApexParserListener,
-        tree as ParserRuleContext
-      )
+      ParseTreeWalker.DEFAULT.walk(listener, tree as ParserRuleContext)
 
       // Act
       const mutations = listener.getMutations()
@@ -220,10 +207,7 @@ describe('InlineConstantMutator Integration', () => {
         [inlineConstantMutator],
         coveredLines
       )
-      ParseTreeWalker.DEFAULT.walk(
-        listener as ApexParserListener,
-        tree as ParserRuleContext
-      )
+      ParseTreeWalker.DEFAULT.walk(listener, tree as ParserRuleContext)
 
       // Act
       const mutations = listener.getMutations()
@@ -263,10 +247,7 @@ describe('InlineConstantMutator Integration', () => {
         [inlineConstantMutator],
         coveredLines
       )
-      ParseTreeWalker.DEFAULT.walk(
-        listener as ApexParserListener,
-        tree as ParserRuleContext
-      )
+      ParseTreeWalker.DEFAULT.walk(listener, tree as ParserRuleContext)
 
       // Act
       const mutations = listener.getMutations()
@@ -308,10 +289,7 @@ describe('InlineConstantMutator Integration', () => {
         [inlineConstantMutator],
         coveredLines
       )
-      ParseTreeWalker.DEFAULT.walk(
-        listener as ApexParserListener,
-        tree as ParserRuleContext
-      )
+      ParseTreeWalker.DEFAULT.walk(listener, tree as ParserRuleContext)
 
       // Act
       const mutations = listener.getMutations()
@@ -361,10 +339,7 @@ describe('InlineConstantMutator Integration', () => {
         [inlineConstantMutator],
         coveredLines
       )
-      ParseTreeWalker.DEFAULT.walk(
-        listener as ApexParserListener,
-        tree as ParserRuleContext
-      )
+      ParseTreeWalker.DEFAULT.walk(listener, tree as ParserRuleContext)
 
       // Act
       const mutations = listener.getMutations()
@@ -405,10 +380,7 @@ describe('InlineConstantMutator Integration', () => {
         [inlineConstantMutator],
         coveredLines
       )
-      ParseTreeWalker.DEFAULT.walk(
-        listener as ApexParserListener,
-        tree as ParserRuleContext
-      )
+      ParseTreeWalker.DEFAULT.walk(listener, tree as ParserRuleContext)
 
       // Act
       const mutations = listener.getMutations()
@@ -447,10 +419,7 @@ describe('InlineConstantMutator Integration', () => {
         [inlineConstantMutator],
         coveredLines
       )
-      ParseTreeWalker.DEFAULT.walk(
-        listener as ApexParserListener,
-        tree as ParserRuleContext
-      )
+      ParseTreeWalker.DEFAULT.walk(listener, tree as ParserRuleContext)
 
       // Act
       const mutations = listener.getMutations()
@@ -489,10 +458,7 @@ describe('InlineConstantMutator Integration', () => {
         [inlineConstantMutator],
         coveredLines
       )
-      ParseTreeWalker.DEFAULT.walk(
-        listener as ApexParserListener,
-        tree as ParserRuleContext
-      )
+      ParseTreeWalker.DEFAULT.walk(listener, tree as ParserRuleContext)
 
       // Act
       const mutations = listener.getMutations()
@@ -531,10 +497,7 @@ describe('InlineConstantMutator Integration', () => {
         [inlineConstantMutator],
         coveredLines
       )
-      ParseTreeWalker.DEFAULT.walk(
-        listener as ApexParserListener,
-        tree as ParserRuleContext
-      )
+      ParseTreeWalker.DEFAULT.walk(listener, tree as ParserRuleContext)
 
       // Act
       const mutations = listener.getMutations()

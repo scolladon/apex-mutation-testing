@@ -1,8 +1,8 @@
 import type { FlowSource } from './flowSourceProvider.js'
 
 // A mutant that the org refuses to save or to activate is data crossing the
-// port, not an exception (ADR 087, same as the Apex test bed): the service
-// classifies it as CompileError without inspecting any error.
+// port, not an exception, exactly as MutantVerdict is for the Apex test bed:
+// the service classifies it as CompileError without inspecting any error.
 export type FlowMutantVerdict =
   | { kind: 'not-compilable'; detail: string }
   | { kind: 'executed'; failingTests: string[] }

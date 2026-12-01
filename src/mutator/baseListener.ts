@@ -5,8 +5,11 @@ import { ApexMutation } from '../type/ApexMutation.js'
 import { TypeRegistry } from '../type/TypeRegistry.js'
 import { getEnclosingMethodName } from './astUtils.js'
 
-// @ts-ignore: Base type with just a common _mutations property
 export class BaseListener implements ApexParserListener {
+  // ApexParserListener's members are all optional, so a class declaring none of
+  // them is a weak-type mismatch; a type-only member restores the overlap
+  // without a runtime field the Proxy or ParseTreeWalker could see.
+  declare visitErrorNode?: ApexParserListener['visitErrorNode']
   _mutations: ApexMutation[] = []
   _coveredLines?: Set<number>
 

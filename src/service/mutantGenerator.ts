@@ -3,7 +3,6 @@ import { ParserRuleContext, TokenStreamRewriter } from 'antlr4ts'
 import {
   ApexLexer,
   ApexParser,
-  ApexParserListener,
   CaseInsensitiveInputStream,
   CommonTokenStream,
   ParseTreeWalker,
@@ -281,7 +280,7 @@ export class MutantGenerator {
       sourceLines
     )
 
-    ParseTreeWalker.DEFAULT.walk(listener as ApexParserListener, tree)
+    ParseTreeWalker.DEFAULT.walk(listener, tree)
 
     return {
       mutations: this.stampRegistryNames(
