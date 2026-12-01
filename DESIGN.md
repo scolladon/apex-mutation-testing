@@ -139,6 +139,11 @@ the `chunk()` helper both `ApexClassRepository` and `EntityDefinitionRepository`
 has to answer — how a value becomes query text — and is described under
 [SOQL Literal Safety](#soql-literal-safety).
 
+Three `src/service/` modules, outside the boxes above, carry the comment directives of
+[Disable Comments](#disable-comments): `disableComment.ts` (the text grammar, free of
+ANTLR), `disabledMutations.ts` (the token and line engine, which maps each mutation to the
+comment that disables it) and `disableCommentMessage.ts` (the warning sentences).
+
 ---
 
 ## Mutation Testing Lifecycle
@@ -387,24 +392,43 @@ sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │       → ParseTreeWalker fires enter*/exit* on filtered mutators
 │         (filtered by isLineEligible() via Proxy —
 │          intersects coverage, line ranges, skip patterns)
-│       → returns { mutations: ApexMutation[], tokenStream }
+│       → returns { mutations: RegisteredMutation[], tokenStream }
 │         so step 11 can reuse the stream across mutate() calls.
+│         Each mutation carries its registry name (see Mutator
+│         Registry), stamped after the walk.
+│     findDisabledMutations(mutations, tokenStream, registeredNames)
+│       → reads the apex-mutation-testing comments off the same
+│         token stream (no extra parse), after every filter above
+│       → returns { disabled: Map<mutation, DisablingComment>,
+│         problems } — unknown names and malformed comments become
+│         warnings (spinner sentences), never a stop
+│       → generation line: "N mutations generated", or
+│         "N mutations generated (K disabled by comments)" when K > 0
+│     GUARD: every generated mutation disabled?
+│       → error.allMutationsDisabled, real run AND dry run, before
+│         any deploy (same contract as the empty set: generateMutations
+│         throws before the dry-run branch)
 │
 ├─ 10. TIME ESTIMATION
-│     estimate = (deployTime + testTime) × mutantCount
+│     estimate = (deployTime + testTime) × active mutantCount
+│     (mutants disabled by comments are not counted)
 │     Display: "Estimated time: ~Xm Ys"
 │     Breakdown: "Deploy: ~Xs/mutant | Test: ~Xs/mutant"
 │
 │     ── DRY-RUN EXIT POINT ──────────────────────────
 │     If --dry-run: return ApexMutationTestResult
-│       with all mutants in Pending status and stop.
+│       with every active mutant Pending and every disabled
+│       mutant Ignored (with its reason), and stop.
 │       No deployment, no test execution, no rollback.
 │       Compilability + estimate ARE displayed.
 │       Command generates HTML report (same as normal
 │       path) and returns { score: null }.
 │     ────────────────────────────────────────────────
 │
-├─ 11. MUTATION TESTING LOOP (for each mutation)
+├─ 11. MUTATION TESTING LOOP (for each active mutation)
+│     Planning (grouping), the estimate, the progress total and the
+│     loop see the active list only. Once the loop resolves, the
+│     disabled mutants are merged back as Ignored, in generation order.
 │     ┌─────────────────────────────────────────────┐
 │     │ a. MutantGenerator.mutate(mutation, tokens)  │
 │     │    → TokenStreamRewriter → mutated source    │
@@ -482,7 +506,7 @@ sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │           with </, <!--, -->, <script, U+2028/2029 escaped
 │
 ├─ 14. SCORE
-│      score = killed / (total - compileErrors) × 100
+│      score = (Killed + RuntimeError) / (total - CompileError - Ignored) × 100
 │
 └─ 15. THRESHOLD GATING (if configured)
 │      If score < threshold → throw SfError (exit code 1)
@@ -510,19 +534,32 @@ process()
 │   └── reducePerimeterFromBaseline()     → drops compile-failed / zero-coverage classes
 ├── extractCoveredLines()             → step 8b guard
 ├── generateMutations()               → step 9
-├── planGroups()                      → mutation-grouping plan (DSATUR + exact coloring)
-├── displayTimeEstimate()             → step 10
-├── buildDryRunResult()               → dry-run exit point
-└── executeMutationLoopWithRollback() → steps 11-12
-    ├── executeMutationLoop()             → step 11, delegates each group to
-    │   └── GroupExecutor.evaluate()          GroupExecutor, which calls
-    │       └── evaluateGroup()               engine.testBed.evaluate() and classifies
-    │                                          the returned MutantVerdict
-    ├── rollback()                    → step 12 (loop resolves): testBed.restore(RUN_TESTS)
-    ├── stopProgress()                → tears down the progress bar before a failure-path
-    │                                    rollback
-    └── rollbackAfterLoopFailure()    → step 12 (loop rejects): testBed.restore(SKIP_TESTS),
-                                          composes the combined error
+│   ├── computeMutations()                → MutantGenerator.compute(); throws on an empty set
+│   └── applyDisableComments()            → findDisabledMutations(), generation line,
+│       │                                    directive warnings
+│       └── assertSomeMutationActive()        → error.allMutationsDisabled when every
+│                                              mutation is disabled
+├── buildCampaign()                   → splits the generated set: the active list feeds
+│                                        planning and the loop, the disabled map is kept
+├── runDryCampaign()                  → step 10 + dry-run exit point
+│   └── buildDryRunResult()               → Pending (active) / Ignored (disabled) mutants,
+│                                            via toPendingMutant() / toIgnoredMutant()
+└── runCampaign()                     → the real run
+    ├── planGroups()                      → mutation-grouping plan (DSATUR + exact coloring)
+    ├── displayTimeEstimate()             → step 10
+    ├── executeMutationLoopWithRollback() → steps 11-12
+    │   ├── executeMutationLoop()             → step 11, delegates each group to
+    │   │   └── GroupExecutor.evaluate()          GroupExecutor, which calls
+    │   │       └── evaluateGroup()               engine.testBed.evaluate() and classifies
+    │   │                                          the returned MutantVerdict
+    │   ├── rollback()                    → step 12 (loop resolves): testBed.restore(RUN_TESTS)
+    │   ├── stopProgress()                → tears down the progress bar before a failure-path
+    │   │                                    rollback
+    │   └── rollbackAfterLoopFailure()    → step 12 (loop rejects): testBed.restore(SKIP_TESTS),
+    │                                          composes the combined error
+    └── mergeIgnored()                    → interleaves the Ignored mutants back in generation
+                                             order; the loop's result is returned untouched
+                                             when nothing is disabled
 ```
 
 `verifyCompilation()` and `selectCoverageStrategy()` are gone as separate service methods:
@@ -633,7 +670,7 @@ The chosen path is reported through the existing `info.groupingPlan` line via a 
 
 ### Proxy-Based Listener Aggregation
 
-The central architectural pattern. `MutationListener` uses a JavaScript `Proxy` to dynamically dispatch ANTLR parse tree callbacks to all 25 registered mutators without explicit delegation.
+The central architectural pattern. `MutationListener` uses a JavaScript `Proxy` to dynamically dispatch ANTLR parse tree callbacks to all 26 registered mutators without explicit delegation.
 
 ```text
                         ┌──────────────────────┐
@@ -915,7 +952,7 @@ The `_mutations` array is shared by reference across all listeners. This is safe
 
 `MutationListener` also keeps a per-instance
 `dispatchCache: Map<propName, BaseListener[]>` memoising which listeners
-implement each ANTLR hook. The Proxy trap used to rescan all 25 mutators on
+implement each ANTLR hook. The Proxy trap used to rescan all 26 mutators on
 every AST-node callback to answer
 "`prop in listener && typeof listener[prop] === 'function'`". The cache
 makes subsequent calls `O(K)` where `K` is the subset that actually
@@ -1073,7 +1110,7 @@ Source Code ─── Parse #1 (TypeDiscoverer) ──► TypeRegistry
             └── Parse #2 (MutantGenerator) ──► AST + TokenStream
                      │
                      ├─ ParseTreeWalker.walk(MutationListener, tree)
-                     │    └─ Proxy dispatches to 25 mutators
+                     │    └─ Proxy dispatches to 26 mutators
                      │       └─ each pushes to shared _mutations[]
                      │
                      └─ TokenStreamRewriter (reused for all mutations)
@@ -1329,7 +1366,8 @@ deploy is also the cheapest request the plugin can still make.
             ┌───────────┼───────────┐
             │           │           │
         CompileError  Valid      RuntimeError
-        (excluded)    Mutants    (counted as killed)
+        Ignored       Mutants    (counted as killed)
+        (excluded)
                         │
               ┌─────────┼─────────┐
               │                   │
@@ -1338,10 +1376,10 @@ deploy is also the cheapest request the plugin can still make.
 
   Score = |Killed ∪ RuntimeError| / |Valid Mutants| × 100
 
-  Where Valid Mutants = All Mutants - CompileErrors
+  Where Valid Mutants = All Mutants - CompileErrors - Ignored
 ```
 
-A higher score means the test suite is better at detecting mutations. `RuntimeError` is counted as killed because a runtime exception indicates the test detected a problem.
+A higher score means the test suite is better at detecting mutations. `RuntimeError` is counted as killed because a runtime exception indicates the test detected a problem. `Ignored` mutants — disabled by a source comment, never run (see [Disable Comments](#disable-comments)) — leave the denominator like `CompileError`: `APEX_SCORE_POLICY.excluded` is `{ CompileError, Ignored }`. A run whose every mutant is ignored never reaches scoring (the all-disabled guard errors first).
 
 ---
 
@@ -1403,17 +1441,20 @@ ApexMutationTestResult
     │   │   an entry with tests: []. Built from the union of every
     │   │   mutant's coveredBy; the whole key is OMITTED (not an
     │   │   empty object) when that union is empty — dry run, or
-    │   │   every mutant a CompileError — so the app renders no test
+    │   │   every mutant a CompileError or Ignored — so the app renders no test
     │   │   view at all.
     │   ├─ language: 'java' (Apex ≈ Java for highlighting)
     │   ├─ source: original Apex source
     │   └─ mutants[]:
     │       ├─ id, mutatorName, replacement
-    │       ├─ status: Killed|Survived|NoCoverage|CompileError|RuntimeError|Pending
+    │       ├─ status: Killed|Survived|NoCoverage|CompileError|RuntimeError|Pending|Ignored
+    │       ├─ statusReason?: for Ignored, the comment's reason or the
+    │       │   default "Disabled by an apex-mutation-testing comment at
+    │       │   line <n>"; the app shows it with the mutant
     │       ├─ coveredBy? / killedBy?: the same resolved-display-
     │       │   spelling "ClassName.methodName" strings, read off the
     │       │   mutant's attribution. Both absent when the mutant carries no
-    │       │   attribution (CompileError, RuntimeError, Pending —
+    │       │   attribution (CompileError, RuntimeError, Pending, Ignored —
     │       │   no test outcomes were observed); killedBy is also
     │       │   omitted, not emitted empty, when nothing killed it.
     │       ├─ testsCompleted: covering methods that actually
@@ -1899,7 +1940,7 @@ promise variable across both assertions so the subject is not executed twice.
 (`mutationTestingService.ts`), so the pairing is applied there rather than behind a helper.
 
 **Test fixtures** (`test/classes/Mutation.cls`, `MutationTest.cls` and `MutationBulkTest.cls`)
-are shared across NUT and E2E tiers. `Mutation.cls` contains constructs triggering all 25
+are shared across NUT and E2E tiers. `Mutation.cls` contains constructs triggering all 26
 mutators. `MutationTest.cls` provides 100% line coverage. `MutationBulkTest.cls` is the second
 perimeter class the E2E run exercises `-t MutationTest,MutationBulkTest` against: it declares
 one method, `testNum`, deliberately colliding with `MutationTest.testNum` while covering only
@@ -2129,6 +2170,8 @@ compiled, so a guard there would be asserting against the lexer, not against an 
 
 `MutantGenerator` maintains a `MUTATOR_REGISTRY` array mapping `MutatorName` constants to factory functions. `filterRegistry()` unifies include/exclude into a single code path: build a `Set<string>` of normalized names, then `MUTATOR_REGISTRY.filter(entry => isInclude ? match : !match)`. Case-insensitive matching. Unknown names trigger a warning. All mutators excluded → error.
 
+Disable comments name mutators by the same registry names, so each mutation has to carry one. `ApexMutation.mutationName` is the mutator's class name (`BoundaryConditionMutator`), which is not the registry name (`BoundaryCondition`). `compute()` stamps the registry name after the walk: `RegisteredMutation = ApexMutation & { registryName }`, looked up in a `constructor.name → entry.name` map built from the very instances it created for that run (`stampRegistryNames()`). The lookup is by exact class identity, never by stripping a suffix, so `BaseListener`, `ApexMutation` and the mutators are unchanged. `registeredMutatorNames()` exposes the full registry's names to the comment engine, so `all` and name validation do not depend on the run's mutator filter.
+
 ---
 
 ## Pertinent Mutant Detection
@@ -2208,6 +2251,63 @@ Every reason reports the count of the set that was actually examined — `covere
 `mutatorFilterActive` is answered by `mutantGenerator.mutatorFilterNarrows()` rather than re-derived from the filter object, so the diagnosis cannot disagree with the registry the walker actually ran. Two shapes leave the full registry in place and must therefore never be blamed: an empty list (`{"mutators": {"include": []}}` in a config file) and a list whose names match no mutator (a typo in `--exclude-mutators`).
 
 `MutationTestingService.buildNoMutationsError()` maps each reason onto its message key, echoing the raw `--lines` ranges the user typed for the `line-range` case. The diagnosis runs only on the empty path, so the Proxy's hot path stays uninstrumented. Precondition: `coveredLines` is non-empty — `extractCoveredLines()` throws `error.noCoverage` before this point.
+
+A second guard sits one step later, for the opposite shape: mutations were generated, but every one is disabled by a comment ([Disable Comments](#disable-comments)). `assertSomeMutationActive()` throws `error.allMutationsDisabled` (the count and the class) in `applyDisableComments()`, after the generation line and the directive warnings, so the user sees which comments were read. It fires in a real run and in a dry run, before any deploy, the same contract as the empty set, which also errors in a dry run. Without it a threshold would pass vacuously on an empty denominator. It is not a `diagnoseNoMutations()` reason: that replay covers the filters that remove mutants before they exist, and a comment marks a mutant that does.
+
+### Disable Comments
+
+Source comments mark mutants as `Ignored` instead of removing them, so the report says what was disabled and why. Three `src/service/` modules, one reason to change each:
+
+| Module | Owns |
+|---|---|
+| `disableComment.ts` | The grammar. `readDisableComment(body)` turns a comment body into `not-a-directive`, `malformed`, or a directive `{ verb, scope, mutators: { all, names }, reason }`. ANTLR-free. |
+| `disabledMutations.ts` | The semantics. `findDisabledMutations(mutations, tokenStream, registeredNames)` returns `{ disabled: Map<ApexMutation, DisablingComment>, problems }`. |
+| `disableCommentMessage.ts` | The wording of the warnings, rendered from the message bundle. |
+
+```text
+// apex-mutation-testing <disable|restore> [next-line] <all|Mutator[,Mutator…]>[: reason]
+```
+
+Grammar, in `readDisableComment`: the keyword, the verb and the names are case-insensitive; the text after the first `:` is the reason (an empty reason is no reason); a name must be an identifier; `all` mixed with names acts as `all`. A body that starts with the keyword but breaks the grammar (unknown verb, missing or invalid list) is `malformed`; a body without the keyword is `not-a-directive`.
+
+Carriers: the `LINE_COMMENT` and `COMMENT` tokens of the token stream the type-discovery parse already produced, so no extra parse. A string literal is a different token, and an ApexDoc `/** */` is not a `COMMENT` token, so neither is read.
+
+Placement, in the pipeline: directives apply **after** `isLineEligible()`. A mutant the line filters or the mutator filter removed never exists, so it is never `Ignored`. `findDisabledMutations()` is a pure step called from `generateMutations()` after `compute()`, not a fifth eligibility rule: the Proxy's hot path stays untouched, and a filter drops a mutant where a directive marks it and keeps a reason.
+
+Semantics fold, per mutant, matched on `mutation.target.startToken.line`:
+
+```text
+state(line) = rangeState(line)                      range directives anchored before the line,
+                                                    applied in source order
+              then every next-line directive whose  applied on top, in source order
+              target is the line
+
+apply(disable X) → state[X] = this comment          later wins: the last disabling comment
+apply(restore X) → delete state[X]                  keeps its reason
+
+mutant is Ignored  ⇔  state(line) holds fold(registryName)
+reason             =  that comment's reason ?? "Disabled by an apex-mutation-testing
+                      comment at line <comment line>"
+```
+
+- **Names**: `all` expands to every registered name. Unknown names are dropped from the directive and reported once per comment (case-folded duplicates collapse); the known names still apply. Names are folded to lower case on both sides of the match.
+- **Anchor line**: the comment's end line (`token.line` plus the newlines inside it). A range covers lines strictly after its anchor, so a comment never covers code on its own line, and a multi-line `/* */` anchors where it ends. The *comment line* used in warnings and in the default reason is its start line.
+- **next-line target**: the first code line strictly after the anchor, where a code line is a line holding a token on the default channel. Blank lines and comment-only lines are skipped. No code line after it: nothing happens, no warning. Stacked `next-line` comments share the target and apply in source order, so the last one's reason wins.
+- **Specificity**: `next-line` is overlaid on the range state, so it beats a range; among ranges, the later directive wins. `restore next-line X` re-enables X for the target line only; the next line is back to the range state. `restore` of a name nothing disabled is a no-op.
+
+The engine is linear in its input. Each `next-line` target is resolved once by a binary search over the sorted code lines. The range state is then built by one forward sweep over the sorted distinct mutation lines, consuming range directives as their anchor falls behind, and each mutation is a map lookup in its line's state.
+
+| Problem | Result |
+|---|---|
+| Unknown name in a list | `info.unknownMutatorInComment` warning with the class, line and name; the known names apply |
+| Keyword present, grammar broken | `info.malformedDisableComment` warning with the class and line; the directive is ignored |
+| `next-line` with no code line after it, `restore` with nothing disabled | nothing, no warning |
+
+Problems are rendered as spinner sentences through `announceSkips`, like the other in-service warnings; none of them stops the run.
+
+How the result travels: `generateMutations()` returns the full mutation list and the `disabled` map. `buildCampaign()` filters the active list out of it; only the active list reaches grouping, the time estimate, the progress total, every deploy and every test run. `mergeIgnored()` (real run) and `buildDryRunResult()` (dry run) rebuild the full list in generation order, creating each `Ignored` mutant through `toIgnoredMutant()` — `describeMutant()` supplies the identity fields (`id`, `mutatorName`, `location`, `replacement`, `original`) both the executor and the service share — with `statusReason` set. With an empty map the loop's result object is returned untouched, so a run without directives is unchanged.
+
+The console generation line is `N mutations generated (K disabled by comments)` when K > 0, and the plain `N mutations generated` otherwise.
 
 ### re2js for Regex Safety
 
