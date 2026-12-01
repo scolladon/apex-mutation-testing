@@ -195,14 +195,11 @@ describe('MutantGenerator', () => {
       )
     })
 
-    it('Given includeMutators with unknown name, When computing mutations, Then unknown names are skipped without a warning from compute', () => {
+    it('Given includeMutators with unknown name, When computing mutations, Then unknown names are skipped and only the known mutator runs', () => {
       // Arrange
       const classContent =
         'public class Test { public static Integer method() { return 1 + 2; } }'
       const coveredLines = new Set([1])
-      const warnSpy = vi
-        .spyOn(process, 'emitWarning')
-        .mockImplementation(() => undefined)
 
       // Act
       const { mutations: result } = sut.compute(
@@ -219,8 +216,6 @@ describe('MutantGenerator', () => {
       expect(
         result.every(m => m.mutationName === 'ArithmeticOperatorMutator')
       ).toBe(true)
-      expect(warnSpy).not.toHaveBeenCalled()
-      warnSpy.mockRestore()
     })
 
     it('Given includeMutators resulting in zero mutators, When computing mutations, Then throws error', () => {

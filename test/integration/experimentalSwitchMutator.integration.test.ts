@@ -307,6 +307,29 @@ public class TestClass {
     })
   })
 
+  describe('Given two when-clauses binding spaced type patterns', () => {
+    it('Then the swap keeps the spacing of each when value', () => {
+      // Arrange
+      const code = `
+public class TestClass {
+  public void test(Object x) {
+    switch on x {
+      when Account a { Integer p = 1; } when Contact c { Integer q = 2; }
+    }
+  }
+}
+`
+
+      // Act
+      const mutations = parseAndMutate(code, new Set([4, 5, 6]))
+
+      // Assert
+      expect(mutations.map(m => m.replacement)).toEqual([
+        'when Contact c { Integer p = 1; }when Account a { Integer q = 2; }',
+      ])
+    })
+  })
+
   describe('Given two spaced when-clauses', () => {
     it('Then the swap replacement keeps the source spacing', () => {
       // Arrange

@@ -148,13 +148,13 @@ describe('ArithmeticOperatorDeletionMutator Integration', () => {
     })
   })
 
-  describe('Given a + whose right operand is a spaced conditional', () => {
+  describe('Given a + whose operands are both spaced conditionals', () => {
     it('Then the replacements keep the source spacing', async () => {
       // Arrange
       const code = `
         public class TestClass {
           public Integer test() {
-            return x + (a instanceof String ? 1 : 2);
+            return (b instanceof String ? 3 : 4) + (a instanceof String ? 1 : 2);
           }
         }
       `
@@ -164,7 +164,7 @@ describe('ArithmeticOperatorDeletionMutator Integration', () => {
 
       // Assert
       expect(mutations.map(m => m.replacement)).toEqual([
-        'x',
+        '(b instanceof String ? 3 : 4)',
         '(a instanceof String ? 1 : 2)',
       ])
     })

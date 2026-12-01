@@ -205,7 +205,7 @@ describe('FlowMutationOrchestrator', () => {
       }
     )
 
-    it('Given mutator names no mutator answers to, When run, Then each is warned about as the Apex command does', async () => {
+    it('Given mutator names no mutator answers to, When run, Then each is announced on the output as the Apex command does', async () => {
       // Act
       const result = await run(undefined, {
         excludeMutators: ['NoSuchMutator', 'FixedMutator', 'Bad\u001b[31m'],
@@ -230,7 +230,7 @@ describe('FlowMutationOrchestrator', () => {
       expect(spinner.start).not.toHaveBeenCalled()
     })
 
-    it('Given no mutator filter, When run, Then nothing is warned about', async () => {
+    it('Given no mutator filter, When run, Then nothing is announced', async () => {
       // Act
       await run()
 
@@ -238,7 +238,7 @@ describe('FlowMutationOrchestrator', () => {
       expect(unknownNameAnnouncements()).toEqual([])
     })
 
-    it('Given the same unknown name twice in two spellings, When run, Then it is warned about once', async () => {
+    it('Given the same unknown name twice in two spellings, When run, Then it is announced once', async () => {
       // Act
       await run(undefined, { excludeMutators: ['Nope', 'NOPE', 'nopemutator'] })
 

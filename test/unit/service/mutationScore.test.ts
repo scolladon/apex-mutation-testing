@@ -53,6 +53,13 @@ describe('calculateMutationScore', () => {
     ).toBe(100)
   })
 
+  it('Given a RuntimeError beside a kill, When scored for Apex, Then only the kill is scored', () => {
+    // Act & Assert
+    expect(
+      calculateMutationScore(['RuntimeError', 'Killed'], APEX_SCORE_POLICY)
+    ).toBe(100)
+  })
+
   it('Given only excluded statuses, When scored, Then the score is 0', () => {
     // Act & Assert
     expect(

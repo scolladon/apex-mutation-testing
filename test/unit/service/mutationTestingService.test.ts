@@ -2829,7 +2829,7 @@ describe('MutationTestingService', () => {
         ).toBeLessThan(mockComputeFn.mock.invocationCallOrder[0])
       })
 
-      it('GUARD Given no include or exclude, When processing, Then no unknown mutator sentence is announced', async () => {
+      it('Given no include or exclude, When processing, Then no unknown mutator sentence is announced', async () => {
         // Arrange
         const sut = arrange(undefined)
 

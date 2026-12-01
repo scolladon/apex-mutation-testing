@@ -887,7 +887,7 @@ describe('astUtils', () => {
       ['a\n  + b', 'expression'],
       ['{ Integer q = 1; }', 'block'],
     ] as const)(
-      'Given the comment-free sub-tree %j, When read, Then only whitespace differs from the joined text',
+      'Given the comment-free sub-tree %j, When read, Then it is the source as written and only whitespace differs from the joined text',
       (source, rule) => {
         // Arrange
         const ctx = parse(source, p =>
@@ -898,6 +898,7 @@ describe('astUtils', () => {
         const result = sourceText(ctx)
 
         // Assert
+        expect(result).toBe(source)
         expect(result.replace(/\s+/g, '')).toBe(ctx.text)
       }
     )

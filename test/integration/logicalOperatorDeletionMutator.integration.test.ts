@@ -46,13 +46,13 @@ describe('LogicalOperatorDeletionMutator Integration', () => {
     })
   })
 
-  describe('Given an && whose left operand holds spaced tokens', () => {
+  describe('Given an && whose operands both hold spaced tokens', () => {
     it('Then the replacements keep the source spacing', () => {
       // Arrange
       const code = `
         public class TestClass {
           public Boolean test() {
-            return a instanceof String && b;
+            return a instanceof String && b instanceof Integer;
           }
         }
       `
@@ -63,7 +63,7 @@ describe('LogicalOperatorDeletionMutator Integration', () => {
       // Assert
       expect(mutations.map(m => m.replacement)).toEqual([
         'a instanceof String',
-        'b',
+        'b instanceof Integer',
       ])
     })
   })
