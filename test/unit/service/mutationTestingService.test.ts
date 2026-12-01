@@ -86,14 +86,14 @@ const mockAnalyzeFullResult = {
   tokenStream: {} as never,
 }
 
-// Every fakeTestBed prepare() call routes its baseline through here so the
-// DTO widens in one place. A fresh Map/array per call keeps sites isolated.
 type ProgressUpdateCall = Parameters<Progress['update']>
 
 // Progress.update types its payload as `{}`; the service always sends `{ info }`.
 const infoOf = ([, payload]: ProgressUpdateCall): string =>
   (payload as { info: string }).info
 
+// Every fakeTestBed prepare() call routes its baseline through here so the
+// DTO widens in one place. A fresh Map/array per call keeps sites isolated.
 const baselineResult = (overrides: Record<string, unknown> = {}) => ({
   outcome: 'Passed',
   testsRan: 1,
