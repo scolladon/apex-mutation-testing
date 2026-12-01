@@ -101,4 +101,25 @@ describe('ArgumentPropagationMutator Integration', () => {
       expect(argMutations.length).toBe(0)
     })
   })
+
+  describe('Given a call whose matching argument holds spaced tokens', () => {
+    it('Then should keep the source spacing in the replacement', async () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public String name(String s) { return s; }
+          public void test() {
+            String r = name('a' + new T().s);
+          }
+        }
+      `
+
+      // Act
+      const mutations = await parseAndMutateTypeAware(code, new Set([5]))
+
+      // Assert
+      expect(mutations.length).toBe(1)
+      expect(mutations[0].replacement).toBe("'a' + new T().s")
+    })
+  })
 })

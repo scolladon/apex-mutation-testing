@@ -250,4 +250,44 @@ describe('RemoveIncrementsMutator Integration', () => {
       expect(mutations[0].replacement).toBe('i')
     })
   })
+
+  describe('Given a post-increment on a spaced receiver in an assignment', () => {
+    it('Then should keep the source spacing in the replacement', () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public void test() {
+            Integer v = new T().c++;
+          }
+        }
+      `
+
+      // Act
+      const mutations = parseAndMutate(code, new Set([4]))
+
+      // Assert
+      expect(mutations.length).toBe(1)
+      expect(mutations[0].replacement).toBe('new T().c')
+    })
+  })
+
+  describe('Given a pre-increment on a spaced receiver', () => {
+    it('Then should keep the source spacing in the replacement', () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public void test() {
+            Integer v = ++new T().c;
+          }
+        }
+      `
+
+      // Act
+      const mutations = parseAndMutate(code, new Set([4]))
+
+      // Assert
+      expect(mutations.length).toBe(1)
+      expect(mutations[0].replacement).toBe('new T().c')
+    })
+  })
 })

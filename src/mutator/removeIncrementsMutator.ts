@@ -1,5 +1,6 @@
 import { ParserRuleContext } from 'antlr4ts'
 import { TerminalNode } from 'antlr4ts/tree/index.js'
+import { sourceText } from './astUtils.js'
 import { BaseListener } from './baseListener.js'
 
 export class RemoveIncrementsMutator extends BaseListener {
@@ -28,11 +29,8 @@ export class RemoveIncrementsMutator extends BaseListener {
       return
     }
 
-    // Get the inner expression (the variable)
-    const innerExpression = ctx.getChild(0) as ParserRuleContext
-
     // Replace i++ with i
-    this.createMutationFromParserRuleContext(ctx, innerExpression.text)
+    this.createMutationFromParserRuleContext(ctx, sourceText(ctx.getChild(0)))
   }
 
   // Handle pre-increment/decrement: ++i -> i, --i -> i
@@ -51,10 +49,7 @@ export class RemoveIncrementsMutator extends BaseListener {
       return
     }
 
-    // Get the inner expression (the variable)
-    const innerExpression = ctx.getChild(1) as ParserRuleContext
-
     // Replace ++i with i
-    this.createMutationFromParserRuleContext(ctx, innerExpression.text)
+    this.createMutationFromParserRuleContext(ctx, sourceText(ctx.getChild(1)))
   }
 }

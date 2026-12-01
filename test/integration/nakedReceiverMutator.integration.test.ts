@@ -104,4 +104,26 @@ describe('NakedReceiverMutator Integration', () => {
       expect(nakedMutations.length).toBe(0)
     })
   })
+
+  describe('Given a receiver that is a spaced call', () => {
+    it('Then should keep the source spacing in the replacement', async () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public TestClass self(TestClass t) { return t; }
+          public TestClass next() { return this; }
+          public void test() {
+            TestClass r = self(new TestClass()).next();
+          }
+        }
+      `
+
+      // Act
+      const mutations = await parseAndMutateTypeAware(code, new Set([6]))
+
+      // Assert
+      expect(mutations.length).toBe(1)
+      expect(mutations[0].replacement).toBe('self(new TestClass())')
+    })
+  })
 })
