@@ -1,5 +1,13 @@
 import { ApexMutation } from '../type/ApexMutation.js'
 
+export const mutantIdOf = (
+  apexClassName: string,
+  mutation: ApexMutation
+): string => {
+  const start = mutation.target.startToken
+  return `${apexClassName}-${start.line}-${start.charPositionInLine}-${start.tokenIndex}-${Date.now()}`
+}
+
 // Advance a 1-indexed (line, column) cursor through `text`, returning the
 // position immediately AFTER the last character. Handles tokens whose text
 // spans newlines (multi-line string literals, block comments).

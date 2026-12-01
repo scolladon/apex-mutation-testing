@@ -15,6 +15,7 @@ import { MutationGroup } from './mutationGrouper.js'
 import {
   calculateMutationPosition,
   extractMutationOriginalText,
+  mutantIdOf,
 } from './mutationLocation.js'
 import { formatRemainingTime } from './timeUtils.js'
 
@@ -340,9 +341,8 @@ export class GroupExecutor {
       attribution?: ApexMutationTestResult['mutants'][number]['attribution']
     } = {}
   ): ApexMutationTestResult['mutants'][number] {
-    const start = mutation.target.startToken
     return {
-      id: `${this.apexClassName}-${start.line}-${start.charPositionInLine}-${start.tokenIndex}-${Date.now()}`,
+      id: mutantIdOf(this.apexClassName, mutation),
       mutatorName: mutation.mutationName,
       status,
       ...(extras.statusReason && { statusReason: extras.statusReason }),

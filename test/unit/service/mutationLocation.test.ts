@@ -1,6 +1,7 @@
 import {
   calculateMutationPosition,
   extractMutationOriginalText,
+  mutantIdOf,
 } from '../../../src/service/mutationLocation.js'
 import { ApexMutation } from '../../../src/type/ApexMutation.js'
 
@@ -301,5 +302,24 @@ describe('extractMutationOriginalText', () => {
 
     // Assert
     expect(result).toBe('hello')
+  })
+})
+
+describe('mutantIdOf', () => {
+  it('Given a mutation starting at line 3, column 7, token 12, When its id is built, Then it is class-line-column-tokenIndex-timestamp', () => {
+    // Arrange
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1700000000000)
+    const mutation = {
+      target: {
+        startToken: { line: 3, charPositionInLine: 7, tokenIndex: 12 },
+      },
+    } as unknown as ApexMutation
+
+    // Act
+    const result = mutantIdOf('Cls', mutation)
+    nowSpy.mockRestore()
+
+    // Assert
+    expect(result).toBe('Cls-3-7-12-1700000000000')
   })
 })

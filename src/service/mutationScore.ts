@@ -9,9 +9,11 @@ export interface ScorePolicy {
 
 // Apex scores a RuntimeError as detected: an exception thrown while the tests
 // ran against a mutant is, in the common case, the mutant's own fault.
+// An Ignored mutant was disabled by a comment and never run, so it says nothing
+// about the tests and leaves the denominator.
 export const APEX_SCORE_POLICY: ScorePolicy = {
   detected: new Set(['Killed', 'RuntimeError']),
-  excluded: new Set(['CompileError']),
+  excluded: new Set(['CompileError', 'Ignored']),
 }
 
 // A Flow fault raised while a FlowTest runs comes back as an ordinary failing

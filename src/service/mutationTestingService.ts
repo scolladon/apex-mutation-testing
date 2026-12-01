@@ -47,6 +47,7 @@ import {
 import {
   calculateMutationPosition,
   extractMutationOriginalText,
+  mutantIdOf,
 } from './mutationLocation.js'
 import { APEX_SCORE_POLICY, calculateMutationScore } from './mutationScore.js'
 import { diagnoseNoMutations } from './noMutationsDiagnosis.js'
@@ -727,7 +728,7 @@ export class MutationTestingService {
       testFiles: retainedTestClassNames,
       testClassResolutions: [...this.testClassResolutions.values()],
       mutants: mutations.map(mutation => ({
-        id: `${this.apexClassName}-${mutation.target.startToken.line}-${mutation.target.startToken.charPositionInLine}-${mutation.target.startToken.tokenIndex}-${Date.now()}`,
+        id: mutantIdOf(this.apexClassName, mutation),
         mutatorName: mutation.mutationName,
         status: 'Pending' as const,
         location: calculateMutationPosition(mutation),
