@@ -101,6 +101,7 @@
     "test:mutation": "stryker run",
     "test:nut": "wireit",
     "test:perf": "wireit",
+    "test:types": "wireit",
     "test:unit": "wireit",
     "test": "wireit",
     "preview:publish": "pkg-pr-new publish --comment=off",
@@ -269,6 +270,15 @@
         "compile"
       ]
     },
+    "test:types": {
+      "command": "tsc -p tsconfig.test.json --noEmit",
+      "files": [
+        "src/**/*.ts",
+        "test/**/*.ts",
+        "**/tsconfig*.json"
+      ],
+      "output": []
+    },
     "test:unit": {
       "command": "vitest run --coverage",
       "files": [
@@ -281,7 +291,8 @@
         "reports/coverage/**"
       ],
       "dependencies": [
-        "lint"
+        "lint",
+        "test:types"
       ]
     }
   },
