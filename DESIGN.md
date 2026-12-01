@@ -1299,7 +1299,7 @@ And it is unavailable when the call fails without a verdict: a backend without t
 | composite container submit | 66 |
 | `compileClasses` at 69.0 (above the org's maximum) or 30.0 (retired) | refused with `UNSUPPORTED_API_VERSION`, class unchanged |
 
-So `ApexClassCompiler.compile` takes the class's `Body` and `ApiVersion` and posts at `ApexClass.ApiVersion` (read with the body, spelled `toFixed(1)` in the URL), never at the connection's version; `--api-version` governs the version of requests only. Nothing else changes: the container routes already keep the version. A version the SOAP endpoint refuses fails the call without a verdict, so the route is unavailable like any other — given up for the run with one notice — and the composite route deploys the class at its own version.
+So `ApexClassCompiler.compile` takes the class's `Body` and `ApiVersion` and posts at `ApexClass.ApiVersion` (read with the body, spelled `toFixed(1)` in the URL), never at the connection's version; `--api-version` governs the version of requests only. Nothing else changes: the container routes already keep the version. A version the SOAP endpoint refuses fails the call without a verdict, so the route is unavailable like any other — given up for the run with one notice — and a container route deploys the class at its own version.
 
 **Container deploy.** The Tooling API **MetadataContainer** pattern: a container, the class as its member, a deploy request, then polling, wrapped in a `try { … } finally { deleteContainer(id) }` so orphaned containers don't accumulate on the target org. The two container routes differ only in how those three records are submitted:
 
