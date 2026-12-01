@@ -61,15 +61,13 @@ const commentsOf = (tokens: readonly Token[]): Token[] =>
       token.type === ApexLexer.LINE_COMMENT || token.type === ApexLexer.COMMENT
   )
 
-const codeLinesOf = (tokens: readonly Token[]): number[] => {
-  const lines = tokens
+const codeLinesOf = (tokens: readonly Token[]): number[] =>
+  tokens
     .filter(
       token =>
         token.channel === Token.DEFAULT_CHANNEL && token.type !== Token.EOF
     )
     .map(token => token.line)
-  return [...new Set(lines)].sort((a, b) => a - b)
-}
 
 const distinctByFold = (names: readonly string[]): string[] => {
   const firstSpellings = new Map<string, string>()

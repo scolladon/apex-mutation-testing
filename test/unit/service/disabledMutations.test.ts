@@ -491,6 +491,10 @@ describe('findDisabledMutations', () => {
   describe('Given text that is not a line or block comment', () => {
     it.each([
       ['a string literal', `String s = '${D.slice(3)} disable all';`],
+      [
+        'a string literal padded like a comment body',
+        `String s = '  ${D.slice(3)} disable all  ';`,
+      ],
       ['an ApexDoc comment', `/** ${D.slice(3)} disable all */`],
     ])(
       'Given %s holding directive text, When finding, Then nothing is disabled and nothing is reported',
@@ -507,5 +511,22 @@ describe('findDisabledMutations', () => {
         expect(result.problems).toEqual([])
       }
     )
+  })
+
+  describe('Given a comment that is not a directive', () => {
+    it('Given a plain comment, When finding, Then nothing is disabled and nothing is reported', () => {
+      // Arrange
+      const stream = tokenStreamOf(
+        classOf('// just a remark', 'Integer x = 1;')
+      )
+      const mutation = mutationOn(stream, 3, 'NullReturn')
+
+      // Act
+      const result = findDisabledMutations([mutation], stream, NAMES)
+
+      // Assert
+      expect(result.disabled.size).toBe(0)
+      expect(result.problems).toEqual([])
+    })
   })
 })

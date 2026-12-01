@@ -60,7 +60,7 @@ const readMutators = (
 export const readDisableComment = (
   commentBody: string
 ): DisableCommentReading => {
-  const { head, reason } = splitReason(commentBody.trim())
+  const { head, reason } = splitReason(commentBody)
   const [keyword, rawVerb, ...rest] = head.trim().split(WHITESPACE)
   if (keyword.toLowerCase() !== DIRECTIVE_KEYWORD) {
     return NOT_A_DIRECTIVE
