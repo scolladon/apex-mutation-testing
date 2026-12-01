@@ -103,6 +103,13 @@ const isPresent = <T>(value: T | null): value is T => value !== null
 const PROGRESS_TEARDOWN_WARNING =
   'Warning: could not tear down the progress display. Cause:'
 
+interface Campaign {
+  context: Omit<MutationLoopContext, 'groups'>
+  cost: Baseline['cost']
+  mutations: ApexMutation[]
+  disabled: ReadonlyMap<ApexMutation, DisablingComment>
+}
+
 interface MutationLoopContext {
   apexClass: ApexClass
   mutations: ApexMutation[]
@@ -192,43 +199,63 @@ export class MutationTestingService {
     const { testMethodsPerLine, retainedTestClassNames, cost } =
       await this.runBaselineTests(apexClass)
     const coveredLines = this.extractCoveredLines(testMethodsPerLine)
-    const { mutations, mutantGenerator, tokenStream } = this.generateMutations(
-      apexClass,
-      coveredLines,
-      typeAnalysis
-    )
-
-    if (this.dryRun) {
-      this.displayTimeEstimate(
-        cost.applyMs,
-        cost.runMs,
-        mutations.length,
-        mutations.length
-      )
-      return this.buildDryRunResult(
+    const { mutations, disabled, mutantGenerator, tokenStream } =
+      this.generateMutations(apexClass, coveredLines, typeAnalysis)
+    const campaign = {
+      context: {
         apexClass,
-        mutations,
-        retainedTestClassNames
-      )
+        mutations: mutations.filter(mutation => !disabled.has(mutation)),
+        mutantGenerator,
+        tokenStream,
+        testMethodsPerLine,
+        retainedTestClassNames,
+      },
+      cost,
+      mutations,
+      disabled,
     }
+    return this.dryRun
+      ? this.runDryCampaign(campaign)
+      : this.runCampaign(campaign)
+  }
 
-    const groups = await this.planGroups(mutations, testMethodsPerLine)
+  private runDryCampaign({
+    context,
+    cost,
+    mutations,
+    disabled,
+  }: Campaign): ApexMutationTestResult {
+    const active = context.mutations.length
+    this.displayTimeEstimate(cost.applyMs, cost.runMs, active, active)
+    return this.buildDryRunResult(
+      context.apexClass,
+      mutations,
+      disabled,
+      context.retainedTestClassNames
+    )
+  }
+
+  private async runCampaign({
+    context,
+    cost,
+    mutations,
+    disabled,
+  }: Campaign): Promise<ApexMutationTestResult> {
+    const groups = await this.planGroups(
+      context.mutations,
+      context.testMethodsPerLine
+    )
     this.displayTimeEstimate(
       cost.applyMs,
       cost.runMs,
-      mutations.length,
+      context.mutations.length,
       groups.length
     )
-
-    return this.executeMutationLoopWithRollback({
-      apexClass,
-      mutations,
+    const result = await this.executeMutationLoopWithRollback({
+      ...context,
       groups,
-      mutantGenerator,
-      tokenStream,
-      testMethodsPerLine,
-      retainedTestClassNames,
     })
+    return this.mergeIgnored(result, mutations, disabled)
   }
 
   private async planGroups(
@@ -272,8 +299,8 @@ export class MutationTestingService {
       groups = assembleGroups(mutations, internals.tests, exact.coloring)
     }
 
-    // Division is safe: generateMutations throws when mutations is empty,
-    // so planGroups is never reached with mutations.length === 0.
+    // Division is safe: generateMutations throws when the generated set is
+    // empty or entirely disabled, so planGroups never gets an empty list.
     const savingsPct = Math.round((1 - groups.length / mutations.length) * 100)
     this.spinner.stop(
       this.messages.getMessage('info.groupingPlan', [
@@ -761,6 +788,7 @@ export class MutationTestingService {
   private buildDryRunResult(
     apexClass: ApexClass,
     mutations: ApexMutation[],
+    disabled: ReadonlyMap<ApexMutation, DisablingComment>,
     retainedTestClassNames: string[]
   ): ApexMutationTestResult {
     return {
@@ -768,14 +796,59 @@ export class MutationTestingService {
       sourceFileContent: apexClass.Body,
       testFiles: retainedTestClassNames,
       testClassResolutions: [...this.testClassResolutions.values()],
-      mutants: mutations.map(mutation => ({
-        id: mutantIdOf(this.apexClassName, mutation),
-        mutatorName: mutation.mutationName,
-        status: 'Pending' as const,
-        location: calculateMutationPosition(mutation),
-        replacement: mutation.replacement,
-        original: extractMutationOriginalText(mutation, this.apexClassContent),
-      })),
+      mutants: mutations.map(mutation => {
+        const comment = disabled.get(mutation)
+        return comment
+          ? this.toIgnoredMutant(mutation, comment)
+          : this.toPendingMutant(mutation)
+      }),
+    }
+  }
+
+  private mergeIgnored(
+    result: ApexMutationTestResult,
+    mutations: ApexMutation[],
+    disabled: ReadonlyMap<ApexMutation, DisablingComment>
+  ): ApexMutationTestResult {
+    if (disabled.size === 0) return result
+    // Executed results are already in the generation order of the active list.
+    let next = 0
+    return {
+      ...result,
+      mutants: mutations.map(mutation => {
+        const comment = disabled.get(mutation)
+        return comment
+          ? this.toIgnoredMutant(mutation, comment)
+          : result.mutants[next++]
+      }),
+    }
+  }
+
+  private toPendingMutant(
+    mutation: ApexMutation
+  ): ApexMutationTestResult['mutants'][number] {
+    return {
+      id: mutantIdOf(this.apexClassName, mutation),
+      mutatorName: mutation.mutationName,
+      status: 'Pending' as const,
+      location: calculateMutationPosition(mutation),
+      replacement: mutation.replacement,
+      original: extractMutationOriginalText(mutation, this.apexClassContent),
+    }
+  }
+
+  private toIgnoredMutant(
+    mutation: ApexMutation,
+    comment: DisablingComment
+  ): ApexMutationTestResult['mutants'][number] {
+    return {
+      ...this.toPendingMutant(mutation),
+      status: 'Ignored' as const,
+      statusReason:
+        comment.reason ??
+        this.messages.getMessage('info.disabledByComment', [
+          String(comment.line),
+        ]),
     }
   }
 

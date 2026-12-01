@@ -209,6 +209,7 @@ describe('MutationTestingService', () => {
         'info.contributedBySuite': `(contributed by test suite ${args?.[0]})`,
         'info.reasonNoCoverage': 'it contributed no covered lines',
         'info.reasonDoesNotCompile': `it does not compile${args?.[0] ?? ''}`,
+        'info.disabledByComment': `disabled by a comment on line ${args?.[0]}`,
         'info.mutationsGeneratedWithDisabled': `${args?.[0]} mutations generated (${args?.[1]} disabled by comments)`,
         'error.allMutationsDisabled': `All ${args?.[0]} mutation(s) generated for '${args?.[1]}' are disabled by apex-mutation-testing comments. Remove or narrow a disable comment to run any mutant.`,
         'error.noUsableTestClass': `No usable Apex test class remains in the perimeter for '${args?.[0]}'. The following test class(es) were skipped:\n${args?.[1]}`,
@@ -5824,10 +5825,13 @@ describe('MutationTestingService', () => {
     const third = siblingOf(7)
     const tokenStream = { marker: 'generation-token-stream' }
 
+    const mutateMany = vi.fn()
+
     const arrangeGeneration = (
       mutations: unknown[],
       parameters: Partial<MutationRunParameter> = {}
     ): MutationTestingService => {
+      mutateMany.mockReset().mockReturnValue('mutated code')
       vi.mocked(registeredMutatorNames).mockReturnValueOnce([
         'BoundaryCondition',
       ])
@@ -5835,6 +5839,7 @@ describe('MutationTestingService', () => {
         class {
           compute = vi.fn().mockReturnValue({ mutations, tokenStream })
           mutate = vi.fn().mockReturnValue('mutated code')
+          mutateMany = mutateMany
         }
       )
       engine.testBed = fakeTestBed(
@@ -5846,6 +5851,10 @@ describe('MutationTestingService', () => {
           ]),
         })
       )
+      vi.mocked(engine.testBed.evaluate).mockResolvedValue({
+        kind: 'executed',
+        result: { outcome: 'Passed' },
+      } as never)
       return new MutationTestingService(
         progress,
         spinner,
@@ -5997,6 +6006,128 @@ describe('MutationTestingService', () => {
       // Assert
       await expect(result).rejects.toThrow('No mutations could be generated')
       expect(findDisabledMutations).not.toHaveBeenCalled()
+    })
+
+    const disablingTheSecondWith = (reason?: string) => ({
+      disabled: new Map([[second, { line: 7, reason }]]),
+      problems: [],
+    })
+
+    it('Given 3 mutations with the middle one disabled, When the campaign runs, Then the disabled one is never deployed and the result lists all 3 in generation order with the middle one Ignored', async () => {
+      // Arrange
+      const localSut = arrangeGeneration([first, second, third])
+      vi.mocked(findDisabledMutations).mockReturnValueOnce(
+        disablingTheSecondWith('equivalent — <= vs < on integers') as never
+      )
+
+      // Act
+      const result = await localSut.process()
+
+      // Assert
+      const deployed = mutateMany.mock.calls.flatMap(([, batch]) => batch)
+      expect(deployed).not.toContain(second)
+      expect(engine.testBed.evaluate).toHaveBeenCalledTimes(2)
+      expect(vi.mocked(progress.start).mock.calls[0][0]).toBe(2)
+      expect(spinner.stop).toHaveBeenCalledWith(
+        expect.stringContaining('Mutants: 2')
+      )
+      expect(result.mutants.map(m => m.status)).toEqual([
+        'Survived',
+        'Ignored',
+        'Survived',
+      ])
+      expect(result.mutants[1]).toEqual({
+        id: expect.stringMatching(/^TestClass-1-60-6-\d+$/),
+        mutatorName: 'TestMutation',
+        status: 'Ignored',
+        statusReason: 'equivalent — <= vs < on integers',
+        location: {
+          start: { line: 1, column: 61 },
+          end: { line: 1, column: 63 },
+        },
+        replacement: '0',
+        original: '42',
+      })
+      expect(result.mutants[1]).not.toHaveProperty('attribution')
+    })
+
+    it('Given a disabling comment without a reason, When the campaign runs, Then the reason names the comment line', async () => {
+      // Arrange
+      const localSut = arrangeGeneration([first, second, third])
+      vi.mocked(findDisabledMutations).mockReturnValueOnce(
+        disablingTheSecondWith(undefined) as never
+      )
+
+      // Act
+      const result = await localSut.process()
+
+      // Assert
+      expect(result.mutants[1].statusReason).toBe(
+        'disabled by a comment on line 7'
+      )
+    })
+
+    it('Given 2 mutations with 1 disabled, When dry-running, Then one Pending and one Ignored with its reason and the estimate counts 1', async () => {
+      // Arrange
+      const localSut = arrangeGeneration([first, second], { dryRun: true })
+      vi.mocked(findDisabledMutations).mockReturnValueOnce(
+        disablingTheSecondWith('because') as never
+      )
+
+      // Act
+      const result = await localSut.process()
+
+      // Assert
+      expect(result.mutants.map(m => [m.status, m.statusReason])).toEqual([
+        ['Pending', undefined],
+        ['Ignored', 'because'],
+      ])
+      expect(spinner.stop).toHaveBeenCalledWith(
+        expect.stringContaining('Mutants: 1')
+      )
+    })
+
+    it('Given no disabled mutation, When the campaign runs, Then the returned result is the loop own result object and every generated mutation was evaluated', async () => {
+      // Arrange
+      const localSut = arrangeGeneration([first, second, third])
+      const loop = vi.spyOn(
+        localSut as unknown as {
+          executeMutationLoopWithRollback: (c: unknown) => Promise<unknown>
+        },
+        'executeMutationLoopWithRollback'
+      )
+
+      // Act
+      const result = await localSut.process()
+
+      // Assert
+      expect(result).toBe(await loop.mock.results[0].value)
+      expect(engine.testBed.evaluate).toHaveBeenCalledTimes(3)
+    })
+
+    it('Given grouping on and 1 of 3 mutations disabled, When the campaign runs, Then only the 2 active mutations are grouped', async () => {
+      // Arrange
+      const grouperMod = await import('../../../src/service/mutationGrouper.js')
+      const groupSpy = vi.spyOn(grouperMod, 'groupMutationsWithInternals')
+      const coloring = await import('../../../src/service/exactColoring.js')
+      const actualColoring = await vi.importActual<typeof coloring>(
+        '../../../src/service/exactColoring.js'
+      )
+      vi.mocked(coloring.solveColoring).mockImplementation(
+        actualColoring.solveColoring
+      )
+      const localSut = arrangeGeneration([first, second, third], {
+        mutationGrouping: true,
+      } as Partial<MutationRunParameter>)
+      vi.mocked(findDisabledMutations).mockReturnValueOnce(
+        disablingTheSecondWith('r') as never
+      )
+
+      // Act
+      await localSut.process()
+
+      // Assert
+      expect(groupSpy.mock.calls[0][0]).toEqual([first, third])
     })
   })
 })
