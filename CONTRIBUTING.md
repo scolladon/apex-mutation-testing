@@ -101,6 +101,8 @@ When developing, use [vitest](https://vitest.dev/) unit testing to provide test 
 npm run test:unit
 ```
 
+`npm run test:unit` first type-checks `src` and `test` together through `npm run test:types` (`tsc -p tsconfig.test.json`), because vitest strips types and would otherwise run a mistyped test without complaint.
+
 To execute a particular test file or run tests matching a pattern, use the following commands:
 
 ```bash
