@@ -7,9 +7,14 @@ import {
 import {
   CompositeContainerRoute,
   ContainerRoute,
+  type DeployRequest,
   DirectCompileRoute,
 } from '../../../../src/adapter/org/deployRoutes.js'
-import { RUN_TESTS, SKIP_TESTS } from '../../../../src/port/mutationTestBed.js'
+import {
+  type RestorePolicy,
+  RUN_TESTS,
+  SKIP_TESTS,
+} from '../../../../src/port/mutationTestBed.js'
 import type { ApexClass } from '../../../../src/type/ApexClass.js'
 
 const ORG_NAMESPACE = 'namespaced'
@@ -89,7 +94,7 @@ describe('DirectCompileRoute', () => {
       }
     )
 
-    it.each([RUN_TESTS, SKIP_TESTS])(
+    it.each<RestorePolicy>([RUN_TESTS, SKIP_TESTS])(
       'Given a restore naming the %s policy, When asked, Then it does not carry it, even for a class of the org namespace',
       restorePolicy => {
         // Arrange — a direct compile has no place for a test policy
@@ -183,7 +188,7 @@ describe('CompositeContainerRoute', () => {
     )
   })
 
-  it.each([
+  it.each<[string, DeployRequest]>([
     ['a class of the org', { apexClass: ownClass }],
     [
       'a class another namespace owns',

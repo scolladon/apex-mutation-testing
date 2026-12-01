@@ -25,7 +25,11 @@ import { TypeDiscoverer } from '../../../src/service/typeDiscoverer.js'
 import { ApexMutation } from '../../../src/type/ApexMutation.js'
 import { MutationRunParameter } from '../../../src/type/ApexMutationParameter.js'
 import type { TestClassResolutions } from '../../../src/type/TestClassResolution.js'
-import { recordUiCalls, type UiRecorder } from '../../utils/testUtil.js'
+import {
+  mockClassWith,
+  recordUiCalls,
+  type UiRecorder,
+} from '../../utils/testUtil.js'
 
 // This file characterises the behaviour of MutationTestingService.process()
 // as an ordered sequence of spinner/progress/sink invocations. Every array
@@ -216,7 +220,8 @@ const candidateFor = (apexClass: { Id: string; Body: string }) => ({
 })
 
 const arrangeApexClassRepository = (update: UpdateImpl): void => {
-  vi.mocked(ApexClassRepository).mockImplementation(
+  mockClassWith(
+    ApexClassRepository,
     class {
       readBodyCandidates = vi
         .fn()
@@ -237,7 +242,8 @@ const arrangeMutantGenerator = (
   mutations: ApexMutation[],
   mutateMany: () => string = () => 'mutated code'
 ): void => {
-  vi.mocked(MutantGenerator).mockImplementation(
+  mockClassWith(
+    MutantGenerator,
     class {
       compute = vi.fn().mockReturnValue({ mutations, tokenStream: {} })
       mutate = vi.fn().mockReturnValue('mutated code')
@@ -251,7 +257,8 @@ const arrangeApexTestRunner = (
   runTestMethods: () => Promise<unknown> = () =>
     Promise.resolve({ outcome: 'Passed' })
 ): void => {
-  vi.mocked(ApexTestRunner).mockImplementation(
+  mockClassWith(
+    ApexTestRunner,
     class {
       getTestMethodsPerLines = vi.fn().mockResolvedValue(baseline)
       runTestMethods = vi.fn().mockImplementation(runTestMethods)
@@ -262,7 +269,8 @@ const arrangeApexTestRunner = (
 const arrangeApexSettingsRepository = (
   isAggregateCoverageOnly: boolean
 ): void => {
-  vi.mocked(ApexSettingsRepository).mockImplementation(
+  mockClassWith(
+    ApexSettingsRepository,
     class {
       isAggregateCoverageOnly = vi
         .fn()
@@ -365,13 +373,15 @@ describe('MutationTestingService — golden UI-call sequence', () => {
       ),
     } as unknown as Messages<string>
 
-    vi.mocked(OrgSObjectSchemaProvider).mockImplementation(
+    mockClassWith(
+      OrgSObjectSchemaProvider,
       class {
         describe = vi.fn().mockResolvedValue(undefined)
       }
     )
 
-    vi.mocked(TypeDiscoverer).mockImplementation(
+    mockClassWith(
+      TypeDiscoverer,
       class {
         withMatcher = vi.fn().mockReturnThis()
         analyze = vi.fn().mockResolvedValue(mockTypeRegistry)

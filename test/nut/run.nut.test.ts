@@ -95,7 +95,7 @@ vi.mock('../../src/reporter/HTMLReporter.js', () => ({
 
 const mockConfigReaderResolve = vi.hoisted(() => vi.fn())
 vi.mock('../../src/service/configReader.js', () => ({
-  ConfigReader: vi.fn().mockImplementation(
+  ConfigReader: vi.fn(
     class {
       resolve = mockConfigReaderResolve
     }
@@ -104,7 +104,7 @@ vi.mock('../../src/service/configReader.js', () => ({
 
 const mockTestSuiteResolve = vi.hoisted(() => vi.fn())
 vi.mock('../../src/service/testSuiteResolver.js', () => ({
-  TestSuiteResolver: vi.fn().mockImplementation(
+  TestSuiteResolver: vi.fn(
     class {
       resolve = mockTestSuiteResolve
     }
@@ -122,12 +122,19 @@ import {
   ApexClassNotMutableError,
   ApexClassUnqualifiedError,
 } from '../../src/port/apexClassErrors.js'
+import type { EngineBundle } from '../../src/port/executionEngine.js'
 import { ProductionOrgError } from '../../src/port/organizationErrors.js'
 import { ApexMutationHTMLReporter } from '../../src/reporter/HTMLReporter.js'
 import { ApexClassValidator } from '../../src/service/apexClassValidator.js'
 import { ConfigReader } from '../../src/service/configReader.js'
 import { MutationTestingService } from '../../src/service/mutationTestingService.js'
 import { TestSuiteResolver } from '../../src/service/testSuiteResolver.js'
+import {
+  fakeSchemaProvider,
+  fakeSourceProvider,
+  fakeTestBed,
+  mockClassWith,
+} from '../utils/testUtil.js'
 
 describe('apex mutation test run NUT', () => {
   const mockConnection = {} as Record<string, unknown>
@@ -138,17 +145,13 @@ describe('apex mutation test run NUT', () => {
   // very same `source` reaches the validator, the suite resolver and the
   // service, exactly what createOrgEngine's shared-ApexClassRepository
   // guarantee looks like from the command's side of the port.
-  let engine: {
-    source: object
-    schema: object
-    testBed: object
-  }
+  let engine: EngineBundle
 
   beforeEach(() => {
     engine = {
-      source: {},
-      schema: {},
-      testBed: {},
+      source: fakeSourceProvider(),
+      schema: fakeSchemaProvider(),
+      testBed: fakeTestBed(),
     }
     vi.mocked(createOrgEngine).mockResolvedValue(engine)
     mockConfigReaderResolve.mockImplementation((...args: unknown[]) =>
@@ -157,7 +160,8 @@ describe('apex mutation test run NUT', () => {
     mockTestSuiteResolve.mockImplementation((...args: unknown[]) =>
       Promise.resolve(args[0])
     )
-    vi.mocked(ApexClassValidator).mockImplementation(
+    mockClassWith(
+      ApexClassValidator,
       class {
         validate = vi.fn().mockResolvedValue(undefined as never)
         assessPerimeter = vi
@@ -165,7 +169,8 @@ describe('apex mutation test run NUT', () => {
           .mockResolvedValue({ skipped: [], resolutions: [] } as never)
       }
     )
-    vi.mocked(MutationTestingService).mockImplementation(
+    mockClassWith(
+      MutationTestingService,
       class {
         process = vi.fn().mockResolvedValue({
           sourceFile: 'TestClass',
@@ -176,7 +181,8 @@ describe('apex mutation test run NUT', () => {
         calculateScore = vi.fn().mockReturnValue(50)
       }
     )
-    vi.mocked(ApexMutationHTMLReporter).mockImplementation(
+    mockClassWith(
+      ApexMutationHTMLReporter,
       class {
         assertReportDirAllowed = vi.fn().mockResolvedValue(undefined as never)
         generateReport = vi.fn().mockResolvedValue(undefined as never)
@@ -600,7 +606,8 @@ describe('apex mutation test run NUT', () => {
       // Arrange — a campaign runs for minutes; a directory the report would
       // be refused must not cost one
       const refusal = new Error("Report directory '..' resolves outside")
-      vi.mocked(ApexMutationHTMLReporter).mockImplementation(
+      mockClassWith(
+        ApexMutationHTMLReporter,
         class {
           assertReportDirAllowed = vi.fn().mockRejectedValue(refusal as never)
           generateReport = vi.fn()
@@ -653,7 +660,8 @@ describe('apex mutation test run NUT', () => {
   describe('Given validation fails', () => {
     it('When the class under mutation is unreadable, Then it rejects with error.apexClassNotFound and never warns or constructs the mutation service', async () => {
       // Arrange
-      vi.mocked(ApexClassValidator).mockImplementation(
+      mockClassWith(
+        ApexClassValidator,
         class {
           validate = vi
             .fn()
@@ -681,7 +689,8 @@ describe('apex mutation test run NUT', () => {
 
     it('When the class under mutation is not mutable, Then it rejects with error.apexClassNotMutable and never warns or constructs the mutation service', async () => {
       // Arrange
-      vi.mocked(ApexClassValidator).mockImplementation(
+      mockClassWith(
+        ApexClassValidator,
         class {
           validate = vi
             .fn()
@@ -711,7 +720,8 @@ describe('apex mutation test run NUT', () => {
 
     it('When the class under mutation matches more than one modifiable class, Then it rejects with error.apexClassAmbiguous and never warns or constructs the mutation service', async () => {
       // Arrange
-      vi.mocked(ApexClassValidator).mockImplementation(
+      mockClassWith(
+        ApexClassValidator,
         class {
           validate = vi
             .fn()
@@ -742,7 +752,8 @@ describe('apex mutation test run NUT', () => {
 
     it('When the class under mutation matches a modifiable class only under a foreign namespace, Then it rejects with error.apexClassUnqualified and never warns or constructs the mutation service', async () => {
       // Arrange
-      vi.mocked(ApexClassValidator).mockImplementation(
+      mockClassWith(
+        ApexClassValidator,
         class {
           validate = vi
             .fn()
@@ -775,7 +786,8 @@ describe('apex mutation test run NUT', () => {
       // Arrange — a leading unit separator (0x1F) and a trailing DEL (0x7F):
       // ManageableState is org-supplied and reaches the aer local backend
       // unconstrained by any grammar, unlike the class name.
-      vi.mocked(ApexClassValidator).mockImplementation(
+      mockClassWith(
+        ApexClassValidator,
         class {
           validate = vi
             .fn()
@@ -802,7 +814,8 @@ describe('apex mutation test run NUT', () => {
     it('When an ambiguous spelling carries control characters, Then error.apexClassAmbiguous is created with the spelling sanitized', async () => {
       // Arrange — a leading DEL (0x7F): NamespacePrefix is org-supplied and
       // reaches the aer local backend unconstrained by any grammar.
-      vi.mocked(ApexClassValidator).mockImplementation(
+      mockClassWith(
+        ApexClassValidator,
         class {
           validate = vi
             .fn()
@@ -831,7 +844,8 @@ describe('apex mutation test run NUT', () => {
       // Arrange — a leading right-to-left override (U+202E): NamespacePrefix
       // is org-supplied and reaches the aer local backend unconstrained by
       // any grammar.
-      vi.mocked(ApexClassValidator).mockImplementation(
+      mockClassWith(
+        ApexClassValidator,
         class {
           validate = vi
             .fn()
@@ -858,7 +872,8 @@ describe('apex mutation test run NUT', () => {
 
     it('When validate rejects with a non-ApexClassNotFoundError, Then it is rethrown untouched', async () => {
       // Arrange
-      vi.mocked(ApexClassValidator).mockImplementation(
+      mockClassWith(
+        ApexClassValidator,
         class {
           validate = vi
             .fn()
@@ -890,7 +905,8 @@ describe('apex mutation test run NUT', () => {
     it('When the port resolves a classId resolution, Then MutationTestingService is constructed with a map keyed by classId', async () => {
       // Arrange
       const TEST_CLASS_ID = '01p000000000123'
-      vi.mocked(ApexClassValidator).mockImplementation(
+      mockClassWith(
+        ApexClassValidator,
         class {
           validate = vi.fn().mockResolvedValue(undefined as never)
           assessPerimeter = vi.fn().mockResolvedValue({
@@ -929,7 +945,8 @@ describe('apex mutation test run NUT', () => {
 
   describe('Given a two-class perimeter where the validator reports one class unusable', () => {
     beforeEach(() => {
-      vi.mocked(ApexClassValidator).mockImplementation(
+      mockClassWith(
+        ApexClassValidator,
         class {
           validate = vi.fn().mockResolvedValue(undefined as never)
           assessPerimeter = vi.fn().mockResolvedValue({
@@ -998,7 +1015,8 @@ describe('apex mutation test run NUT', () => {
 
   describe('Given a perimeter where the validator drops two classes', () => {
     beforeEach(() => {
-      vi.mocked(ApexClassValidator).mockImplementation(
+      mockClassWith(
+        ApexClassValidator,
         class {
           validate = vi.fn().mockResolvedValue(undefined as never)
           assessPerimeter = vi.fn().mockResolvedValue({
@@ -1078,7 +1096,8 @@ describe('apex mutation test run NUT', () => {
         reportDir: 'mutations',
         testClassOrigins: new Map([['badtest', ['SmokeSuite']]]),
       })
-      vi.mocked(ApexClassValidator).mockImplementation(
+      mockClassWith(
+        ApexClassValidator,
         class {
           validate = vi.fn().mockResolvedValue(undefined as never)
           assessPerimeter = vi.fn().mockResolvedValue({
@@ -1109,7 +1128,8 @@ describe('apex mutation test run NUT', () => {
           ['badtest', ['SmokeSuite', 'RegressionSuite']],
         ]),
       })
-      vi.mocked(ApexClassValidator).mockImplementation(
+      mockClassWith(
+        ApexClassValidator,
         class {
           validate = vi.fn().mockResolvedValue(undefined as never)
           assessPerimeter = vi.fn().mockResolvedValue({
@@ -1144,7 +1164,8 @@ describe('apex mutation test run NUT', () => {
         reportDir: 'mutations',
         testClassOrigins: new Map([['fromsuite', ['SmokeSuite']]]),
       })
-      vi.mocked(ApexClassValidator).mockImplementation(
+      mockClassWith(
+        ApexClassValidator,
         class {
           validate = vi.fn().mockResolvedValue(undefined as never)
           assessPerimeter = vi.fn().mockResolvedValue({
@@ -1168,7 +1189,8 @@ describe('apex mutation test run NUT', () => {
   describe('Given every perimeter class is unusable', () => {
     it('When running with a single mistyped test class, Then the run rejects with error.noUsableTestClass carrying the drop sentence', async () => {
       // Arrange
-      vi.mocked(ApexClassValidator).mockImplementation(
+      mockClassWith(
+        ApexClassValidator,
         class {
           validate = vi.fn().mockResolvedValue(undefined as never)
           assessPerimeter = vi.fn().mockResolvedValue({
@@ -1199,7 +1221,8 @@ describe('apex mutation test run NUT', () => {
         apexTestSuiteNames: ['MySuite'],
         reportDir: 'mutations',
       })
-      vi.mocked(ApexClassValidator).mockImplementation(
+      mockClassWith(
+        ApexClassValidator,
         class {
           validate = vi.fn().mockResolvedValue(undefined as never)
           assessPerimeter = vi.fn().mockResolvedValue({
@@ -1217,7 +1240,8 @@ describe('apex mutation test run NUT', () => {
 
     it('When running, Then MutationTestingService was never constructed', async () => {
       // Arrange
-      vi.mocked(ApexClassValidator).mockImplementation(
+      mockClassWith(
+        ApexClassValidator,
         class {
           validate = vi.fn().mockResolvedValue(undefined as never)
           assessPerimeter = vi.fn().mockResolvedValue({
@@ -1238,7 +1262,8 @@ describe('apex mutation test run NUT', () => {
 
     it('When running, Then this.warn was called once per drop before the throw', async () => {
       // Arrange
-      vi.mocked(ApexClassValidator).mockImplementation(
+      mockClassWith(
+        ApexClassValidator,
         class {
           validate = vi.fn().mockResolvedValue(undefined as never)
           assessPerimeter = vi.fn().mockResolvedValue({
@@ -1263,7 +1288,8 @@ describe('apex mutation test run NUT', () => {
   describe('Given mutation service fails', () => {
     it('When process throws, Then propagates error', async () => {
       // Arrange
-      vi.mocked(MutationTestingService).mockImplementation(
+      mockClassWith(
+        MutationTestingService,
         class {
           process = vi
             .fn()
@@ -1281,7 +1307,8 @@ describe('apex mutation test run NUT', () => {
 
   describe('Given dry-run flag', () => {
     beforeEach(() => {
-      vi.mocked(MutationTestingService).mockImplementation(
+      mockClassWith(
+        MutationTestingService,
         class {
           process = vi.fn().mockResolvedValue({
             sourceFile: 'MyClass',
@@ -1418,7 +1445,8 @@ describe('apex mutation test run NUT', () => {
   describe('Given threshold flag above score', () => {
     it('When running, Then throws threshold error', async () => {
       // Arrange
-      vi.mocked(MutationTestingService).mockImplementation(
+      mockClassWith(
+        MutationTestingService,
         class {
           process = vi.fn().mockResolvedValue({
             sourceFile: 'MyClass',

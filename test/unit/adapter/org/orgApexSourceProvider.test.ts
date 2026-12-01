@@ -3,13 +3,13 @@ import type { ApexTestSuiteRepository } from '../../../../src/adapter/org/apexTe
 import type { EntityDefinitionRepository } from '../../../../src/adapter/org/entityDefinitionRepository.js'
 import type { MetadataComponentDependency } from '../../../../src/adapter/org/MetadataComponentDependency.js'
 import { OrgApexSourceProvider } from '../../../../src/adapter/org/orgApexSourceProvider.js'
-import type { EngineNotify } from '../../../../src/port/executionEngine.js'
 import {
   ApexClassAmbiguousError,
   ApexClassNotFoundError,
   ApexClassNotMutableError,
   ApexClassUnqualifiedError,
-} from '../../../../src/service/apexClassValidator.js'
+} from '../../../../src/port/apexClassErrors.js'
+import type { EngineNotify } from '../../../../src/port/executionEngine.js'
 import type { ApexClass } from '../../../../src/type/ApexClass.js'
 
 // The org's own namespace, pinned to a single value throughout this suite so

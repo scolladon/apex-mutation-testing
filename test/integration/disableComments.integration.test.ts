@@ -18,9 +18,8 @@ describe('Disabled mutations found on generated mutations', () => {
   it('Given a next-line directive naming BoundaryCondition above a comparison, When mutations are generated and searched, Then only the boundary mutations of that line are disabled', async () => {
     // Arrange
     const lines = new Set([1, 2, 3, 4, 5, 6, 7])
-    const { typeRegistry, tree, tokenStream } = await new TypeDiscoverer(
-      []
-    ).analyzeFull(CLASS_WITH_DIRECTIVE)
+    const { typeRegistry, tree, tokenStream } =
+      await new TypeDiscoverer().analyzeFull(CLASS_WITH_DIRECTIVE)
     const { mutations } = new MutantGenerator(keyEchoingMessages()).compute(
       CLASS_WITH_DIRECTIVE,
       lines,

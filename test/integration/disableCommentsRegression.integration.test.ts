@@ -55,9 +55,8 @@ describe('Mutation generation without directives', () => {
     const testMethodsPerLine = new Map(
       [...everyLine].map(l => [l, new Set([`MutationTest.m${l % 3}`])])
     )
-    const { typeRegistry, tree, tokenStream } = await new TypeDiscoverer(
-      []
-    ).analyzeFull(DIRECTIVE_FREE_CLASS)
+    const { typeRegistry, tree, tokenStream } =
+      await new TypeDiscoverer().analyzeFull(DIRECTIVE_FREE_CLASS)
     const sut = new MutantGenerator(keyEchoingMessages())
 
     // Act
@@ -83,7 +82,9 @@ describe('Mutation generation without directives', () => {
       m.target.startToken.tokenIndex,
       m.replacement,
     ])
-    const grouped = groups.map(g => g.mutations.map(m => mutations.indexOf(m)))
+    const grouped = groups.map(g =>
+      g.mutations.map(m => mutations.findIndex(candidate => candidate === m))
+    )
     expect(tuples).toEqual([
       ['MemberVariableMutator', 2, 11, 10, 'label'],
       ['RemoveConditionalsMutator', 5, 11, 34, '(true)'],
@@ -191,9 +192,8 @@ describe('Mutation generation without directives', () => {
     const everyLine = new Set(
       Array.from({ length: lineCount }, (_, i) => i + 1)
     )
-    const { typeRegistry, tree, tokenStream } = await new TypeDiscoverer(
-      []
-    ).analyzeFull(DIRECTIVE_FREE_CLASS)
+    const { typeRegistry, tree, tokenStream } =
+      await new TypeDiscoverer().analyzeFull(DIRECTIVE_FREE_CLASS)
     const { mutations } = new MutantGenerator(keyEchoingMessages()).compute(
       DIRECTIVE_FREE_CLASS,
       everyLine,

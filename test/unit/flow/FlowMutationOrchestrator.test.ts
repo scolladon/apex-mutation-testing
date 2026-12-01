@@ -11,7 +11,10 @@ import {
   FlowTestPinError,
   FlowVersionGuardError,
 } from '../../../src/port/flowErrors.js'
-import type { FlowSource } from '../../../src/port/flowSourceProvider.js'
+import type {
+  FlowSource,
+  FlowSourceProvider,
+} from '../../../src/port/flowSourceProvider.js'
 import type {
   FlowBaseline,
   FlowMutantVerdict,
@@ -71,7 +74,7 @@ describe('FlowMutationOrchestrator', () => {
   let progress: Progress
   let testBed: { [K in keyof FlowTestBed]: ReturnType<typeof vi.fn> }
   let engine: FlowEngineBundle
-  let readFlow: ReturnType<typeof vi.fn>
+  let readFlow: Mock<FlowSourceProvider['readFlow']>
   let outputSink: Mock<OutputSink>
 
   const sut = (mutators: FlowMutator[] = [fixedMutator(1)]) =>
@@ -106,7 +109,9 @@ describe('FlowMutationOrchestrator', () => {
       finish: vi.fn(),
       stop: vi.fn(),
     } as unknown as Progress
-    readFlow = vi.fn().mockResolvedValue(source())
+    readFlow = vi
+      .fn<FlowSourceProvider['readFlow']>()
+      .mockResolvedValue(source())
     testBed = {
       prepare: vi.fn().mockImplementation(async (_source, hooks) => {
         hooks.onPreparing()

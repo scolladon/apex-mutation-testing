@@ -68,7 +68,7 @@ vi.mock('@salesforce/apex-node', async importOriginal => {
   const actual = await importOriginal<typeof import('@salesforce/apex-node')>()
   return {
     ...actual,
-    TestService: vi.fn().mockImplementation(
+    TestService: vi.fn(
       class {
         runTestAsynchronous = runTestAsynchronousMock
         runTestSynchronous = runTestSynchronousMock

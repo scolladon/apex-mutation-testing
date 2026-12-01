@@ -32,7 +32,7 @@ interface ParsedReportMutant {
 }
 
 interface ParsedReport {
-  files: Record<string, { mutants: ParsedReportMutant[] }>
+  files: Record<string, { source: string; mutants: ParsedReportMutant[] }>
   testFiles?: Record<string, { tests: { id: string; name: string }[] }>
 }
 
@@ -292,16 +292,16 @@ describe('HTMLReporter', () => {
         'BazTest',
         'BarTest',
       ])
-      expect(report.testFiles!.FooTest.tests).toEqual([
+      expect(report.testFiles!['FooTest'].tests).toEqual([
         { id: 'FooTest.testA', name: 'FooTest.testA' },
         { id: 'FooTest.testB', name: 'FooTest.testB' },
       ])
-      expect(report.testFiles!.BarTest.tests).toEqual([
+      expect(report.testFiles!['BarTest'].tests).toEqual([
         { id: 'BarTest.testA', name: 'BarTest.testA' },
         { id: 'BarTest.testB', name: 'BarTest.testB' },
       ])
       // BazTest is in the perimeter but no mutant's attribution names it
-      expect(report.testFiles!.BazTest.tests).toEqual([])
+      expect(report.testFiles!['BazTest'].tests).toEqual([])
       const allIds = Object.values(report.testFiles!).flatMap(f =>
         f.tests.map(t => t.id)
       )
@@ -336,7 +336,7 @@ describe('HTMLReporter', () => {
       const report = extractReport(
         vi.mocked(writeFile).mock.calls[0][1] as string
       )
-      expect(report.testFiles!.ZedTest.tests.map(t => t.id)).toEqual([
+      expect(report.testFiles!['ZedTest'].tests.map(t => t.id)).toEqual([
         'ZedTest.alpha',
         'ZedTest.zeta',
       ])
@@ -447,7 +447,7 @@ describe('HTMLReporter', () => {
       // Assert
       const html = vi.mocked(writeFile).mock.calls[0][1] as string
       const report = extractReport(html)
-      expect(report.testFiles!.FOOTEST.tests).toEqual([
+      expect(report.testFiles!['FOOTEST'].tests).toEqual([
         { id: 'FooTest.a', name: 'FooTest.a' },
       ])
     })
