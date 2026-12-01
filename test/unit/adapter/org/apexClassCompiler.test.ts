@@ -44,7 +44,7 @@ describe('ApexClassCompiler', () => {
       [31, '31.0'],
       [30, '30.0'],
     ])(
-      'Given a class saved at %s and a connection at 68.0, When compiling, Then one compileClasses call is posted to the Apex SOAP endpoint of version %s',
+      'And saved at %s with a connection at 68.0, When compiling, Then one compileClasses call is posted to the Apex SOAP endpoint of version %s',
       async (version, expected) => {
         // Act
         await sut.compile({
