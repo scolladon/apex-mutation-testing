@@ -16,6 +16,7 @@ export interface ApexMutationTestResult {
       | 'CompileError'
       | 'RuntimeError'
       | 'Pending'
+      | 'Ignored'
     statusReason?: string
     // Presence means "this mutant was run and we know who ran it"; absence
     // means "no run data". The three fields are meaningful only together.

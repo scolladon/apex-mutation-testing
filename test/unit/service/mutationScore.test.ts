@@ -18,6 +18,25 @@ describe('calculateMutationScore', () => {
     )
   })
 
+  it('Given 1 Killed, 1 Survived and 5 Ignored, When scored, Then Apex scores 50 and Flow keeps Ignored in its denominator', () => {
+    // Arrange
+    const statuses = [
+      'Killed',
+      'Survived',
+      'Ignored',
+      'Ignored',
+      'Ignored',
+      'Ignored',
+      'Ignored',
+    ]
+
+    // Act & Assert
+    expect(calculateMutationScore(statuses, APEX_SCORE_POLICY)).toBe(50)
+    expect(calculateMutationScore(statuses, FLOW_SCORE_POLICY)).toBe(
+      (1 / 7) * 100
+    )
+  })
+
   it('Given a RuntimeError, When scored, Then Apex counts it detected and Flow leaves it out', () => {
     // Arrange
     const statuses = ['RuntimeError', 'Survived']

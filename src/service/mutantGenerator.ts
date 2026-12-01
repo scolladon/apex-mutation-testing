@@ -220,8 +220,15 @@ const selectMutators = (
 export const mutatorFilterNarrows = (mutatorFilter?: MutatorFilter): boolean =>
   selectMutators(mutatorFilter).length < MUTATOR_REGISTRY.length
 
+export type RegisteredMutation = ApexMutation & {
+  readonly registryName: string
+}
+
+export const registeredMutatorNames = (): readonly string[] =>
+  MUTATOR_REGISTRY.map(entry => entry.name)
+
 interface MutantGeneratorComputeResult {
-  mutations: ApexMutation[]
+  mutations: RegisteredMutation[]
   tokenStream: CommonTokenStream
 }
 
@@ -276,7 +283,28 @@ export class MutantGenerator {
 
     ParseTreeWalker.DEFAULT.walk(listener as ApexParserListener, tree)
 
-    return { mutations: listener.getMutations(), tokenStream }
+    return {
+      mutations: this.stampRegistryNames(
+        mutators,
+        filteredRegistry,
+        listener.getMutations()
+      ),
+      tokenStream,
+    }
+  }
+
+  private stampRegistryNames(
+    mutators: BaseListener[],
+    registry: MutatorRegistryEntry[],
+    mutations: ApexMutation[]
+  ): RegisteredMutation[] {
+    const registryNameByClass = new Map(
+      mutators.map((mutator, i) => [mutator.constructor.name, registry[i].name])
+    )
+    return mutations.map(mutation => ({
+      ...mutation,
+      registryName: registryNameByClass.get(mutation.mutationName)!,
+    }))
   }
 
   public mutate(

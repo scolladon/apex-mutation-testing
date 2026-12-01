@@ -134,6 +134,10 @@ No mutations could be generated for '%s'. All %s candidate line(s) were excluded
 
 No mutations could be generated for '%s'. %s line(s) are eligible but no enabled mutator matched them. Widen --include-mutators or drop --exclude-mutators.
 
+# error.allMutationsDisabled
+
+All %s mutation(s) generated for '%s' are disabled by apex-mutation-testing comments. Remove or narrow a disable comment to run any mutant.
+
 # flags.dry-run.summary
 
 Preview mutations without deploying or running tests
@@ -225,6 +229,22 @@ it contributed no covered lines
 # info.reasonDoesNotCompile
 
 it does not compile%s
+
+# info.unknownMutatorInComment
+
+Unknown mutator name '%s' in an apex-mutation-testing comment at line %s of '%s' — skipping
+
+# info.malformedDisableComment
+
+Ignoring the apex-mutation-testing comment at line %s of '%s': expected 'disable|restore [next-line] all|Mutator[,Mutator…][: reason]'
+
+# info.disabledByComment
+
+Disabled by an apex-mutation-testing comment at line %s
+
+# info.mutationsGeneratedWithDisabled
+
+%s mutations generated (%s disabled by comments)
 
 # error.apexClassNotFound
 

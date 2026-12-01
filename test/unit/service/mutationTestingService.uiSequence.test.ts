@@ -57,6 +57,9 @@ vi.mock('../../../src/adapter/org/apexSettingsRepository.js')
 vi.mock('../../../src/adapter/org/apexTestRunner.js')
 vi.mock('../../../src/adapter/org/orgSObjectSchemaProvider.js')
 vi.mock('../../../src/service/mutantGenerator.js')
+vi.mock('../../../src/service/disabledMutations.js', () => ({
+  findDisabledMutations: vi.fn(() => ({ disabled: new Map(), problems: [] })),
+}))
 vi.mock('../../../src/service/typeDiscoverer.js')
 vi.mock('../../../src/service/timeUtils.js')
 vi.mock('../../../src/service/typeMatcher.js')

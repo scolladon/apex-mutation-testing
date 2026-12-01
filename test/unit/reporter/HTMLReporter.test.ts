@@ -20,6 +20,7 @@ beforeEach(() => {
 interface ParsedReportMutant {
   id: string
   status: string
+  statusReason?: string
   coveredBy?: string[]
   killedBy?: string[]
   testsCompleted: number
@@ -241,6 +242,42 @@ describe('HTMLReporter', () => {
       expect(pendingMutant.coveredBy).toBeUndefined()
       expect(pendingMutant.testsCompleted).toBe(0)
       expect(pendingMutant.status).toBe('Pending')
+    })
+
+    it('Then reports an Ignored mutant with its reason and no test attribution', async () => {
+      // Arrange
+      const ignoredResults: ApexMutationTestResult = {
+        sourceFile: 'TestClass',
+        sourceFileContent: 'class TestClass {}',
+        testFiles: ['FooTest'],
+        testClassResolutions: resolutionsFor(['FooTest']),
+        mutants: [
+          {
+            id: 'ignored-1',
+            mutatorName: 'BoundaryConditionMutator',
+            status: 'Ignored',
+            statusReason: 'equivalent — <= vs < on integers',
+            location: {
+              start: { line: 1, column: 1 },
+              end: { line: 1, column: 2 },
+            },
+            replacement: '<',
+            original: '<=',
+          },
+        ],
+      }
+
+      // Act
+      await sut.generateReport(ignoredResults)
+
+      // Assert
+      const html = vi.mocked(writeFile).mock.calls[0][1] as string
+      const [mutant] = extractReport(html).files['TestClass.cls'].mutants
+      expect(mutant.status).toBe('Ignored')
+      expect(mutant.statusReason).toBe('equivalent — <= vs < on integers')
+      expect(mutant.testsCompleted).toBe(0)
+      expect(mutant.coveredBy).toBeUndefined()
+      expect(mutant.killedBy).toBeUndefined()
     })
 
     it('Then keys testFiles by the perimeter in user order, each observed id present exactly once with name equal to id', async () => {

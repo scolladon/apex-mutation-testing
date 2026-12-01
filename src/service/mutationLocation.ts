@@ -1,4 +1,13 @@
 import { ApexMutation } from '../type/ApexMutation.js'
+import { ApexMutationTestResult } from '../type/ApexMutationTestResult.js'
+
+export const mutantIdOf = (
+  apexClassName: string,
+  mutation: ApexMutation
+): string => {
+  const start = mutation.target.startToken
+  return `${apexClassName}-${start.line}-${start.charPositionInLine}-${start.tokenIndex}-${Date.now()}`
+}
 
 // Advance a 1-indexed (line, column) cursor through `text`, returning the
 // position immediately AFTER the last character. Handles tokens whose text
@@ -78,3 +87,18 @@ export const extractMutationOriginalText = (
     `Failed to extract original text for mutation: ${mutation.mutationName}`
   )
 }
+
+export const describeMutant = (
+  apexClassName: string,
+  apexClassContent: string,
+  mutation: ApexMutation
+): Pick<
+  ApexMutationTestResult['mutants'][number],
+  'id' | 'mutatorName' | 'location' | 'replacement' | 'original'
+> => ({
+  id: mutantIdOf(apexClassName, mutation),
+  mutatorName: mutation.mutationName,
+  location: calculateMutationPosition(mutation),
+  replacement: mutation.replacement,
+  original: extractMutationOriginalText(mutation, apexClassContent),
+})

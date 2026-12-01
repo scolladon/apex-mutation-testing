@@ -429,6 +429,57 @@ Config file equivalent:
 }
 ```
 
+#### Disabling Mutants With Comments
+
+Mark mutants as `Ignored` straight from the Apex source, with a `//` or `/* */` comment:
+
+```text
+// apex-mutation-testing <disable|restore> [next-line] <all|Mutator[,Mutator…]>[: reason]
+/* apex-mutation-testing <disable|restore> [next-line] <all|Mutator[,Mutator…]>[: reason] */
+```
+
+- The keyword, the verb and the mutator names are case-insensitive.
+- `next-line` targets the first line after the comment that holds code. Blank lines and comment-only lines are skipped, and stacked `next-line` comments all apply to that same line.
+- Without `next-line`, `disable` applies to every line after the comment, until a matching `restore` or the end of the class. `restore` takes the named mutators out again from the line after its own line. A `restore` with nothing disabled does nothing.
+- The mutator list is required: `all`, or comma-separated names, the same names `--include-mutators` accepts (for example `BoundaryCondition`), spaces allowed around the commas. `all` mixed with names behaves as `all`.
+- The optional text after the first `:` is the mutant's `statusReason` in the report. Without it, the reason is `Disabled by an apex-mutation-testing comment at line <n>`.
+- A mutant is matched on its start line.
+- When several comments disable the same mutant, the most specific wins: `next-line` beats a range, and a later range beats an earlier one. `restore next-line X` re-enables X for one line inside a disabled range.
+
+```text
+ line  source                                             BoundaryCondition  others
+ ────  ─────────────────────────────────────────────────  ─────────────────  ───────
+  10   // apex-mutation-testing disable BoundaryCondition
+  11   if (a < b) {                                        Ignored            run
+  12     // apex-mutation-testing disable next-line all
+  13                                                       (blank line skipped)
+  14     return a <= b;                                      Ignored            Ignored
+  15   }
+  16   // apex-mutation-testing restore BoundaryCondition
+  17   return b > a;                                       run                run
+```
+
+```apex
+public Boolean isAdult(Integer age) {
+    // apex-mutation-testing disable next-line BoundaryCondition: 18 is the legal cut-off
+    return age >= 18;
+}
+
+// apex-mutation-testing disable VoidMethodCall, NullReturn: generated audit hooks
+public void audit() { /* … */ }
+// apex-mutation-testing restore all
+```
+
+Ignored mutants are never deployed and never run. They are listed in the HTML report with their reason, appear in the `--dry-run` report, and are left out of the [Mutation Score](#mutation-score). When at least one mutant is disabled, the generation line reads `N mutations generated (K disabled by comments)`.
+
+Things to know:
+
+- A range starts on the line **after** its comment, so a trailing comment (`code; // apex-mutation-testing disable all`) does not cover its own line. A multi-line `/* */` comment anchors on the line where it ends.
+- Text inside a string literal is never read, and neither is an ApexDoc `/** */` comment.
+- An unknown mutator name, or a comment that carries the keyword but does not follow the grammar, prints a warning with the class and the line. The run goes on: the known names of a list still apply, and a malformed comment is ignored.
+- Comments are applied **after** `--skip-patterns`, `--lines` and the mutator filter. Those filters remove a mutant before it exists, so a line they exclude never shows up as `Ignored`. Where `--skip-patterns` and `--lines` are run-wide options, a comment sits next to the code it explains and carries a reason.
+- When every generated mutant is disabled, the command stops with an error before any deploy, in a dry run too.
+
 #### Mutation Grouping
 
 Run multiple independent mutations in a single deployment + test run by passing `--mutation-grouping`. The flag turns on a three-stage pipeline:
@@ -550,6 +601,12 @@ A **NoCoverage** mutant means the mutated line is not covered by any of your tes
 
 **What to look for:** NoCoverage mutants point to lines your tests never reach. Adding tests that exercise those code paths will both improve your code coverage and your mutation score.
 
+#### Ignored
+
+An **Ignored** mutant was disabled by an `apex-mutation-testing` comment in the source (see [Disabling Mutants With Comments](#disabling-mutants-with-comments)). It is never deployed and no test runs against it. The report shows the reason given in the comment, or the default one naming the comment's line.
+
+**What to look for:** Ignored mutants are excluded from the score. Review them from time to time: a reason that no longer holds is a gap you chose to hide.
+
 #### Mutation Score
 
 The mutation score measures how effective your tests are at detecting code changes:
@@ -559,6 +616,7 @@ Score = (Killed + RuntimeError) / (Killed + RuntimeError + Survived + NoCoverage
 ```
 
 - **CompileError** mutants are excluded from the total since they represent invalid mutations, not test gaps.
+- **Ignored** mutants are excluded from the total like CompileError: they were disabled by a comment and never run.
 - **Survived** and **NoCoverage** mutants lower your score because they represent undetected changes.
 
 A higher score means your tests are better at catching real bugs. Aim to reduce survived mutants by adding targeted assertions for the specific logic each surviving mutation affected.
