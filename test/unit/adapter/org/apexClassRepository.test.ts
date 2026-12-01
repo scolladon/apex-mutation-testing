@@ -6,6 +6,8 @@ import {
 } from '../../../../src/adapter/org/apexClassRepository.js'
 import { SKIP_TESTS } from '../../../../src/port/mutationTestBed.js'
 
+const CLASS_API_VERSION = 66
+
 describe('ApexClassRepository', () => {
   let connectionStub: Connection
   let sut: ApexClassRepository
@@ -76,7 +78,7 @@ describe('ApexClassRepository', () => {
   })
 
   describe('when reading ApexClass body candidates', () => {
-    it('then issues one find call with only the Name filter and the Id/Body/NamespacePrefix/ManageableState projection', async () => {
+    it('Given a class name, When reading body candidates, Then one find call carries only the Name filter and the Id, Body, NamespacePrefix, ManageableState, ApiVersion projection', async () => {
       // Arrange
       const rows = [
         {
@@ -84,6 +86,7 @@ describe('ApexClassRepository', () => {
           Body: 'class Mutation {}',
           NamespacePrefix: 'namespaced',
           ManageableState: 'deprecated',
+          ApiVersion: 66,
         },
       ]
       findMock.mockResolvedValueOnce(rows)
@@ -107,6 +110,7 @@ describe('ApexClassRepository', () => {
         'Body',
         'NamespacePrefix',
         'ManageableState',
+        'ApiVersion',
       ])
     })
 
@@ -356,6 +360,7 @@ describe('ApexClassRepository', () => {
         const mockApexClass = {
           Id: '123',
           Body: 'public class TestClass {}',
+          ApiVersion: CLASS_API_VERSION,
         }
 
         createMock
@@ -408,6 +413,7 @@ describe('ApexClassRepository', () => {
         const mockApexClass = {
           Id: '123',
           Body: 'public class TestClass {}',
+          ApiVersion: CLASS_API_VERSION,
         }
 
         createMock
@@ -438,6 +444,7 @@ describe('ApexClassRepository', () => {
         const mockApexClass = {
           Id: '123',
           Body: 'public class TestClass {}',
+          ApiVersion: CLASS_API_VERSION,
         }
 
         createMock
@@ -458,6 +465,7 @@ describe('ApexClassRepository', () => {
         const mockApexClass = {
           Id: '123',
           Body: 'public class TestClass {}',
+          ApiVersion: CLASS_API_VERSION,
         }
 
         createMock
@@ -491,6 +499,7 @@ describe('ApexClassRepository', () => {
         const mockApexClass = {
           Id: '123',
           Body: 'public class TestClass {}',
+          ApiVersion: CLASS_API_VERSION,
         }
 
         createMock
@@ -537,6 +546,7 @@ describe('ApexClassRepository', () => {
         const mockApexClass = {
           Id: '123',
           Body: 'public class TestClass {}',
+          ApiVersion: CLASS_API_VERSION,
         }
 
         createMock
@@ -578,6 +588,7 @@ describe('ApexClassRepository', () => {
         const mockApexClass = {
           Id: '123',
           Body: 'public class TestClass {}',
+          ApiVersion: CLASS_API_VERSION,
         }
 
         createMock
@@ -603,6 +614,7 @@ describe('ApexClassRepository', () => {
         const mockApexClass = {
           Id: '123',
           Body: 'public class TestClass {}',
+          ApiVersion: CLASS_API_VERSION,
         }
 
         createMock
@@ -627,6 +639,7 @@ describe('ApexClassRepository', () => {
         const mockApexClass = {
           Id: '123',
           Body: 'public class TestClass {}',
+          ApiVersion: CLASS_API_VERSION,
         }
 
         createMock
@@ -654,6 +667,7 @@ describe('ApexClassRepository', () => {
         const mockApexClass = {
           Id: '123',
           Body: 'public class TestClass {}',
+          ApiVersion: CLASS_API_VERSION,
         }
 
         createMock
@@ -692,6 +706,7 @@ describe('ApexClassRepository', () => {
         const mockApexClass = {
           Id: '123',
           Body: 'public class TestClass {}',
+          ApiVersion: CLASS_API_VERSION,
         }
         createMock.mockResolvedValueOnce({}) // no id
 
@@ -708,6 +723,7 @@ describe('ApexClassRepository', () => {
         const mockApexClass = {
           Id: '123',
           Body: 'public class TestClass {}',
+          ApiVersion: CLASS_API_VERSION,
         }
         createMock
           .mockResolvedValueOnce({ id: 'containerABC' })
@@ -732,6 +748,7 @@ describe('ApexClassRepository', () => {
         const mockApexClass = {
           Id: '123',
           Body: 'public class TestClass {}',
+          ApiVersion: CLASS_API_VERSION,
         }
         createMock
           .mockResolvedValueOnce({ id: 'containerXYZ' })
@@ -758,6 +775,7 @@ describe('ApexClassRepository', () => {
         const mockApexClass = {
           Id: '123',
           Body: 'public class TestClass {}',
+          ApiVersion: CLASS_API_VERSION,
         }
         createMock
           .mockResolvedValueOnce({ id: 'containerDEF' })
@@ -793,6 +811,7 @@ describe('ApexClassRepository', () => {
         const mockApexClass = {
           Id: '123',
           Body: 'public class TestClass {}',
+          ApiVersion: CLASS_API_VERSION,
         }
         createMock
           .mockResolvedValueOnce({ id: 'containerSLOW' })
@@ -831,6 +850,7 @@ describe('ApexClassRepository', () => {
         const mockApexClass = {
           Id: '123',
           Body: 'public class TestClass {}',
+          ApiVersion: CLASS_API_VERSION,
         }
         createMock
           .mockResolvedValueOnce({ id: 'containerBO' })
@@ -885,6 +905,7 @@ describe('ApexClassRepository', () => {
         const result = await sut.update({
           Id: '123',
           Body: 'public class TestClass {}',
+          ApiVersion: CLASS_API_VERSION,
         })
 
         // Assert
@@ -933,6 +954,7 @@ describe('ApexClassRepository', () => {
         const result = await sut.update({
           Id: '123',
           Body: 'public class TestClass {}',
+          ApiVersion: CLASS_API_VERSION,
         })
 
         // Assert — reaching the deadline exactly must not abort the poll
@@ -953,7 +975,11 @@ describe('ApexClassRepository', () => {
         })
 
         // Act
-        await sut.update({ Id: '123', Body: 'public class TestClass {}' })
+        await sut.update({
+          Id: '123',
+          Body: 'public class TestClass {}',
+          ApiVersion: CLASS_API_VERSION,
+        })
 
         // Assert — the container name must stay unique per run
         expect(createMock).toHaveBeenNthCalledWith(1, {
@@ -976,7 +1002,11 @@ describe('ApexClassRepository', () => {
         'The transaction was rolled back since another operation in the same transaction failed.',
     }
 
-    const testClass = { Id: '123', Body: 'public class TestClass {}' }
+    const testClass = {
+      Id: '123',
+      Body: 'public class TestClass {}',
+      ApiVersion: CLASS_API_VERSION,
+    }
 
     // An in-memory composite resource, behaving as the org was observed to:
     // it runs the subrequests in order through the same create stub a

@@ -8,7 +8,12 @@ import type {
 import { SKIP_TESTS } from '../../../../src/port/mutationTestBed.js'
 import type { ApexClass } from '../../../../src/type/ApexClass.js'
 
-const apexClass: ApexClass = { Id: '01p', Body: 'public class A {}' }
+const CLASS_API_VERSION = 66
+const apexClass: ApexClass = {
+  Id: '01p',
+  Body: 'public class A {}',
+  ApiVersion: CLASS_API_VERSION,
+}
 const request = { apexClass, restorePolicy: undefined }
 
 const DEPLOYED = { kind: 'deployed' as const }

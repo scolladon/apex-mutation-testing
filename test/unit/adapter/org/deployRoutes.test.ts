@@ -19,9 +19,12 @@ import type { ApexClass } from '../../../../src/type/ApexClass.js'
 
 const ORG_NAMESPACE = 'namespaced'
 
+const CLASS_API_VERSION = 66
+
 const ownClass: ApexClass = {
   Id: '01pOwn',
   Body: 'public class Own {}',
+  ApiVersion: CLASS_API_VERSION,
   NamespacePrefix: ORG_NAMESPACE,
 }
 
@@ -58,6 +61,7 @@ describe('DirectCompileRoute', () => {
         const apexClass: ApexClass = {
           Id: '01p',
           Body: 'class A {}',
+          ApiVersion: CLASS_API_VERSION,
           NamespacePrefix: classNamespace,
         }
 
@@ -83,6 +87,7 @@ describe('DirectCompileRoute', () => {
         const apexClass: ApexClass = {
           Id: '01pForeign',
           Body: 'public class Foreign {}',
+          ApiVersion: CLASS_API_VERSION,
           NamespacePrefix: classNamespace,
         }
 
@@ -110,7 +115,7 @@ describe('DirectCompileRoute', () => {
   })
 
   describe('an attempt', () => {
-    it('Given a body the org compiles, When attempted, Then the body alone is compiled and the class is deployed', async () => {
+    it('Given an own-namespace class saved at 66, When attempted, Then the compiler receives the body and version of that class and the class is deployed', async () => {
       // Arrange
       const sut = build()
 
@@ -119,7 +124,7 @@ describe('DirectCompileRoute', () => {
 
       // Assert
       expect(result).toEqual(DEPLOYED)
-      expect(compiler.compile).toHaveBeenCalledExactlyOnceWith(ownClass.Body)
+      expect(compiler.compile).toHaveBeenCalledExactlyOnceWith(ownClass)
     })
 
     it('Given a body the org refuses to compile, When attempted, Then the refusal is thrown: it is the answer about that body, not about the route', async () => {

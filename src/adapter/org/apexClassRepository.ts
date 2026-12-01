@@ -46,6 +46,7 @@ const BODY_CANDIDATE_PROJECTION = [
   'Body',
   'NamespacePrefix',
   'ManageableState',
+  'ApiVersion',
 ]
 
 // A deploy submitted in one composite request: its three records cost one
@@ -127,6 +128,7 @@ export interface DeploySubmission {
 export interface ApexClassBodyCandidate extends ApexClassCandidate {
   Id: string
   Body: string
+  ApiVersion: number
 }
 
 interface PollOptions {

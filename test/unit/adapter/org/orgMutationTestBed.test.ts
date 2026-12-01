@@ -21,7 +21,12 @@ import type { TestClassResolutions } from '../../../../src/type/TestClassResolut
 
 vi.mock('../../../../src/service/timeUtils.js')
 
-const mockOriginal: ApexClass = { Id: '123', Body: 'class Foo {}' }
+const CLASS_API_VERSION = 66
+const mockOriginal: ApexClass = {
+  Id: '123',
+  Body: 'class Foo {}',
+  ApiVersion: CLASS_API_VERSION,
+}
 // 18-character org Id, deliberately shaped nothing like the class name so a
 // mutant passing the name instead of the Id is caught.
 const TARGET_CLASS_ID = '01pjV000000EE9ZQAW'
@@ -129,6 +134,7 @@ describe('OrgMutationTestBed', () => {
       const resolvedClass: ApexClass = {
         Id: TARGET_CLASS_ID,
         Body: 'class MutationTest {}',
+        ApiVersion: CLASS_API_VERSION,
       }
 
       // Act
@@ -384,6 +390,7 @@ describe('OrgMutationTestBed', () => {
       const namespaced: ApexClass = {
         Id: TARGET_CLASS_ID,
         Body: 'class Original {}',
+        ApiVersion: CLASS_API_VERSION,
         NamespacePrefix: 'acme',
       }
       await sut.prepare(namespaced, ['TestClassTest'], RESOLUTIONS, hooks)
@@ -395,6 +402,7 @@ describe('OrgMutationTestBed', () => {
       expect(deployer.deploy).toHaveBeenLastCalledWith({
         Id: TARGET_CLASS_ID,
         Body: 'mutated body',
+        ApiVersion: CLASS_API_VERSION,
         NamespacePrefix: 'acme',
       })
     })
@@ -444,6 +452,7 @@ describe('OrgMutationTestBed', () => {
       expect(deployer.deploy).toHaveBeenLastCalledWith({
         Id: mockOriginal.Id,
         Body: 'mutated body',
+        ApiVersion: CLASS_API_VERSION,
       })
     })
   })
