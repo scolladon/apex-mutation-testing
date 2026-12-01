@@ -1,5 +1,6 @@
 import { ParserRuleContext } from 'antlr4ts'
 import { TerminalNode } from 'antlr4ts/tree/index.js'
+import { sourceText } from './astUtils.js'
 import { BaseListener } from './baseListener.js'
 
 export class InvertNegativesMutator extends BaseListener {
@@ -21,9 +22,7 @@ export class InvertNegativesMutator extends BaseListener {
       return
     }
 
-    const innerExpression = ctx.getChild(1) as ParserRuleContext
-
     // Replace -x with x (remove the negation)
-    this.createMutationFromParserRuleContext(ctx, innerExpression.text)
+    this.createMutationFromParserRuleContext(ctx, sourceText(ctx.getChild(1)))
   }
 }

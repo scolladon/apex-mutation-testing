@@ -1,6 +1,7 @@
 import { ParserRuleContext } from 'antlr4ts'
 import { TerminalNode } from 'antlr4ts/tree/index.js'
 import { TypeRegistry } from '../type/TypeRegistry.js'
+import { sourceText } from './astUtils.js'
 import { BaseListener } from './baseListener.js'
 
 export class NegationMutator extends BaseListener {
@@ -39,7 +40,10 @@ export class NegationMutator extends BaseListener {
       return
     }
 
-    const replacement = this.formatNegation(expressionText, expressionNode)
+    const replacement = this.formatNegation(
+      sourceText(expressionNode),
+      expressionNode
+    )
 
     this.createMutationFromParserRuleContext(expressionNode, replacement)
   }
