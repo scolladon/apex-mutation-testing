@@ -1,7 +1,10 @@
 import { Token } from 'antlr4ts'
 import { ApexLexer, type CommonTokenStream } from 'apex-parser'
 import type { ApexMutation } from '../type/ApexMutation.js'
-import { readDisableComment } from './disableComment.js'
+import {
+  type DisableCommentReading,
+  readDisableComment,
+} from './disableComment.js'
 import type { RegisteredMutation } from './mutantGenerator.js'
 
 export interface DisablingComment {
@@ -29,6 +32,8 @@ interface Directive {
   readonly anchorLine: number
   readonly comment: DisablingComment
 }
+
+type DirectiveReading = Extract<DisableCommentReading, { kind: 'directive' }>
 
 const LINE_COMMENT_OPENER = '//'
 const BLOCK_COMMENT_OPENER = '/*'
@@ -81,35 +86,48 @@ interface ReadComment {
   readonly problems: DisableCommentProblem[]
 }
 
-const readComment = (
+interface PartitionedNames {
+  readonly known: string[]
+  readonly unknown: string[]
+}
+
+const NOTHING_READ: ReadComment = { directive: undefined, problems: [] }
+
+const partitionNames = (
+  names: readonly string[],
+  registeredNames: readonly string[]
+): PartitionedNames => {
+  const registered = new Set(registeredNames.map(fold))
+  return {
+    known: names.filter(name => registered.has(fold(name))),
+    unknown: distinctByFold(names.filter(name => !registered.has(fold(name)))),
+  }
+}
+
+const toDirective = (
   token: Token,
+  reading: DirectiveReading,
+  names: readonly string[]
+): Directive => ({
+  verb: reading.verb,
+  scope: reading.scope,
+  names: names.map(fold),
+  anchorLine: anchorLineOf(token),
+  comment: { line: token.line, reason: reading.reason },
+})
+
+const readDirective = (
+  token: Token,
+  reading: DirectiveReading,
   registeredNames: readonly string[]
 ): ReadComment => {
-  const reading = readDisableComment(bodyOf(token))
-  if (reading.kind === 'not-a-directive') {
-    return { directive: undefined, problems: [] }
-  }
-  if (reading.kind === 'malformed') {
-    return {
-      directive: undefined,
-      problems: [{ kind: 'malformed', line: token.line }],
-    }
-  }
-  const registered = new Set(registeredNames.map(fold))
-  const unknown = distinctByFold(
-    reading.mutators.names.filter(name => !registered.has(fold(name)))
+  const { known, unknown } = partitionNames(
+    reading.mutators.names,
+    registeredNames
   )
-  const known = reading.mutators.names.filter(name =>
-    registered.has(fold(name))
-  )
+  const names = reading.mutators.all ? registeredNames : known
   return {
-    directive: {
-      verb: reading.verb,
-      scope: reading.scope,
-      names: (reading.mutators.all ? registeredNames : known).map(fold),
-      anchorLine: anchorLineOf(token),
-      comment: { line: token.line, reason: reading.reason },
-    },
+    directive: toDirective(token, reading, names),
     problems: unknown.map(name => ({
       kind: 'unknown-mutator',
       line: token.line,
@@ -118,10 +136,66 @@ const readComment = (
   }
 }
 
-const targetLineOf = (
-  directive: Directive,
+const readComment = (
+  token: Token,
+  registeredNames: readonly string[]
+): ReadComment => {
+  const reading = readDisableComment(bodyOf(token))
+  if (reading.kind === 'not-a-directive') {
+    return NOTHING_READ
+  }
+  if (reading.kind === 'malformed') {
+    return {
+      ...NOTHING_READ,
+      problems: [{ kind: 'malformed', line: token.line }],
+    }
+  }
+  return readDirective(token, reading, registeredNames)
+}
+
+const firstLineAfter = (
+  anchorLine: number,
   codeLines: readonly number[]
-): number | undefined => codeLines.find(line => line > directive.anchorLine)
+): number | undefined => {
+  let low = 0
+  let high = codeLines.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (codeLines[middle] <= anchorLine) {
+      low = middle + 1
+    } else {
+      high = middle
+    }
+  }
+  return codeLines[low]
+}
+
+interface PlacedDirectives {
+  readonly ranges: readonly Directive[]
+  readonly nextLinesByTarget: ReadonlyMap<number, readonly Directive[]>
+}
+
+// Resolves each next-line target once, so the per-mutation-line walk below
+// never rescans the code lines.
+const placeDirectives = (
+  directives: readonly Directive[],
+  codeLines: readonly number[]
+): PlacedDirectives => {
+  const nextLinesByTarget = new Map<number, Directive[]>()
+  for (const directive of directives.filter(d => d.scope === 'next-line')) {
+    const target = firstLineAfter(directive.anchorLine, codeLines)
+    if (target !== undefined) {
+      nextLinesByTarget.set(target, [
+        ...(nextLinesByTarget.get(target) ?? []),
+        directive,
+      ])
+    }
+  }
+  return {
+    ranges: directives.filter(d => d.scope === 'range'),
+    nextLinesByTarget,
+  }
+}
 
 const apply = (
   state: Map<string, DisablingComment>,
@@ -138,20 +212,34 @@ const apply = (
 
 const stateAt = (
   line: number,
-  directives: readonly Directive[],
-  codeLines: readonly number[]
+  placed: PlacedDirectives
 ): Map<string, DisablingComment> => {
   const state = new Map<string, DisablingComment>()
-  const ranges = directives.filter(
-    d => d.scope === 'range' && d.anchorLine < line
-  )
-  const nextLines = directives.filter(
-    d => d.scope === 'next-line' && targetLineOf(d, codeLines) === line
-  )
+  const ranges = placed.ranges.filter(d => d.anchorLine < line)
+  const nextLines = placed.nextLinesByTarget.get(line) ?? []
   for (const directive of [...ranges, ...nextLines]) {
     apply(state, directive)
   }
   return state
+}
+
+const disablingCommentsOf = (
+  mutations: readonly RegisteredMutation[],
+  placed: PlacedDirectives
+): Map<ApexMutation, DisablingComment> => {
+  const stateByLine = new Map<number, Map<string, DisablingComment>>()
+  const disabled = new Map<ApexMutation, DisablingComment>()
+  for (const mutation of mutations) {
+    const line = mutation.target.startToken.line
+    if (!stateByLine.has(line)) {
+      stateByLine.set(line, stateAt(line, placed))
+    }
+    const comment = stateByLine.get(line)!.get(fold(mutation.registryName))
+    if (comment) {
+      disabled.set(mutation, comment)
+    }
+  }
+  return disabled
 }
 
 export const findDisabledMutations = (
@@ -164,18 +252,9 @@ export const findDisabledMutations = (
     readComment(token, registeredNames)
   )
   const directives = read.flatMap(r => (r.directive ? [r.directive] : []))
-  const codeLines = codeLinesOf(tokens)
-  const stateByLine = new Map<number, Map<string, DisablingComment>>()
-  const disabled = new Map<ApexMutation, DisablingComment>()
-  for (const mutation of mutations) {
-    const line = mutation.target.startToken.line
-    if (!stateByLine.has(line)) {
-      stateByLine.set(line, stateAt(line, directives, codeLines))
-    }
-    const comment = stateByLine.get(line)!.get(fold(mutation.registryName))
-    if (comment) {
-      disabled.set(mutation, comment)
-    }
+  const placed = placeDirectives(directives, codeLinesOf(tokens))
+  return {
+    disabled: disablingCommentsOf(mutations, placed),
+    problems: read.flatMap(r => r.problems),
   }
-  return { disabled, problems: read.flatMap(r => r.problems) }
 }
