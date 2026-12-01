@@ -418,6 +418,25 @@ describe('findDisabledMutations', () => {
       expect(result.problems).toEqual([{ kind: 'malformed', line: 3 }])
     })
 
+    it('Given an unknown mutator in a multi-line block, When finding, Then the problem is on its start line', () => {
+      // Arrange
+      const stream = tokenStreamOf(
+        classOf(
+          'Integer pad;',
+          '/* apex-mutation-testing disable Foo',
+          ' */ Integer x;'
+        )
+      )
+
+      // Act
+      const result = findDisabledMutations([], stream, NAMES)
+
+      // Assert
+      expect(result.problems).toEqual([
+        { kind: 'unknown-mutator', line: 3, name: 'Foo' },
+      ])
+    })
+
     it('Given a CRLF block directive, When finding, Then each newline counts once', () => {
       // Arrange
       const stream = tokenStreamOf(

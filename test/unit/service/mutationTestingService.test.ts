@@ -6004,6 +6004,7 @@ describe('MutationTestingService', () => {
       const result = localSut.process()
 
       // Assert
+      await expect(result).rejects.toBeInstanceOf(Error)
       await expect(result).rejects.toThrow('No mutations could be generated')
       expect(findDisabledMutations).not.toHaveBeenCalled()
     })
@@ -6036,6 +6037,8 @@ describe('MutationTestingService', () => {
         'Ignored',
         'Survived',
       ])
+      expect(result.mutants[0].id).toMatch(/^TestClass-1-60-5-/)
+      expect(result.mutants[2].id).toMatch(/^TestClass-1-60-7-/)
       expect(result.mutants[1]).toEqual({
         id: expect.stringMatching(/^TestClass-1-60-6-\d+$/),
         mutatorName: 'TestMutation',
