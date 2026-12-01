@@ -1,5 +1,6 @@
 import {
   calculateMutationPosition,
+  describeMutant,
   extractMutationOriginalText,
   mutantIdOf,
 } from '../../../src/service/mutationLocation.js'
@@ -321,5 +322,46 @@ describe('mutantIdOf', () => {
 
     // Assert
     expect(result).toBe('Cls-3-7-12-1700000000000')
+  })
+})
+
+describe('describeMutant', () => {
+  it('Given a mutation over "42", When it is described, Then it carries id, mutator name, location, replacement and original text', () => {
+    // Arrange
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1700000000000)
+    const mutation = {
+      mutationName: 'TestMutation',
+      replacement: '0',
+      target: {
+        startToken: {
+          line: 1,
+          charPositionInLine: 0,
+          tokenIndex: 4,
+          startIndex: 0,
+        },
+        endToken: {
+          line: 1,
+          charPositionInLine: 0,
+          stopIndex: 1,
+          text: '42',
+        },
+      },
+    } as unknown as ApexMutation
+
+    // Act
+    const sut = describeMutant('Cls', '42;', mutation)
+    nowSpy.mockRestore()
+
+    // Assert
+    expect(sut).toEqual({
+      id: 'Cls-1-0-4-1700000000000',
+      mutatorName: 'TestMutation',
+      location: {
+        start: { line: 1, column: 1 },
+        end: { line: 1, column: 3 },
+      },
+      replacement: '0',
+      original: '42',
+    })
   })
 })

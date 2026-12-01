@@ -51,11 +51,7 @@ import {
   groupMutationsWithInternals,
   type MutationGroup,
 } from './mutationGrouper.js'
-import {
-  calculateMutationPosition,
-  extractMutationOriginalText,
-  mutantIdOf,
-} from './mutationLocation.js'
+import { describeMutant } from './mutationLocation.js'
 import { APEX_SCORE_POLICY, calculateMutationScore } from './mutationScore.js'
 import { diagnoseNoMutations } from './noMutationsDiagnosis.js'
 import type { SkipPattern } from './skipPattern.js'
@@ -859,12 +855,8 @@ export class MutationTestingService {
     mutation: ApexMutation
   ): ApexMutationTestResult['mutants'][number] {
     return {
-      id: mutantIdOf(this.apexClassName, mutation),
-      mutatorName: mutation.mutationName,
+      ...describeMutant(this.apexClassName, this.apexClassContent, mutation),
       status: 'Pending' as const,
-      location: calculateMutationPosition(mutation),
-      replacement: mutation.replacement,
-      original: extractMutationOriginalText(mutation, this.apexClassContent),
     }
   }
 

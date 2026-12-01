@@ -12,11 +12,7 @@ import type { ApexTestRunResult } from '../type/ApexTestRunResult.js'
 import { qualifyTestMethod, type TestMethodId } from '../type/TestMethodId.js'
 import { MutantGenerator } from './mutantGenerator.js'
 import { MutationGroup } from './mutationGrouper.js'
-import {
-  calculateMutationPosition,
-  extractMutationOriginalText,
-  mutantIdOf,
-} from './mutationLocation.js'
+import { describeMutant } from './mutationLocation.js'
 import { formatRemainingTime } from './timeUtils.js'
 
 const PASS_OUTCOME = 'Pass'
@@ -342,14 +338,10 @@ export class GroupExecutor {
     } = {}
   ): ApexMutationTestResult['mutants'][number] {
     return {
-      id: mutantIdOf(this.apexClassName, mutation),
-      mutatorName: mutation.mutationName,
+      ...describeMutant(this.apexClassName, this.apexClassContent, mutation),
       status,
       ...(extras.statusReason && { statusReason: extras.statusReason }),
       ...(extras.attribution && { attribution: extras.attribution }),
-      location: calculateMutationPosition(mutation),
-      replacement: mutation.replacement,
-      original: extractMutationOriginalText(mutation, this.apexClassContent),
     }
   }
 }
