@@ -1,4 +1,8 @@
-import { MutantGenerator } from '../../src/service/mutantGenerator.js'
+import { findDisabledMutations } from '../../src/service/disabledMutations.js'
+import {
+  MutantGenerator,
+  registeredMutatorNames,
+} from '../../src/service/mutantGenerator.js'
 import { groupMutationsWithInternals } from '../../src/service/mutationGrouper.js'
 import { TypeDiscoverer } from '../../src/service/typeDiscoverer.js'
 import { keyEchoingMessages } from '../utils/testUtil.js'
@@ -179,5 +183,36 @@ describe('Mutation generation without directives', () => {
       [55],
       [56],
     ])
+  })
+
+  it('Given the same class with no directive, When disabled mutations are searched, Then none is disabled and nothing is reported', async () => {
+    // Arrange
+    const lineCount = DIRECTIVE_FREE_CLASS.split('\n').length
+    const everyLine = new Set(
+      Array.from({ length: lineCount }, (_, i) => i + 1)
+    )
+    const { typeRegistry, tree, tokenStream } = await new TypeDiscoverer(
+      []
+    ).analyzeFull(DIRECTIVE_FREE_CLASS)
+    const { mutations } = new MutantGenerator(keyEchoingMessages()).compute(
+      DIRECTIVE_FREE_CLASS,
+      everyLine,
+      typeRegistry,
+      undefined,
+      [],
+      undefined,
+      { tree, tokenStream }
+    )
+
+    // Act
+    const result = findDisabledMutations(
+      mutations,
+      tokenStream,
+      registeredMutatorNames()
+    )
+
+    // Assert
+    expect(result.disabled.size).toBe(0)
+    expect(result.problems).toEqual([])
   })
 })
