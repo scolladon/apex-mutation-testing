@@ -2,6 +2,14 @@
 
 <!-- markdownlint-disable MD024 -->
 
+## [2.1.1](https://github.com/scolladon/apex-mutation-testing/compare/v2.1.0...v2.1.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* deploy each class at its own API version ([#178](https://github.com/scolladon/apex-mutation-testing/issues/178)) ([6d57d7a](https://github.com/scolladon/apex-mutation-testing/commit/6d57d7ab5f1f56ab2eec9e26b82d8c9c7fc090d2))
+* verify and fix the open follow-ups ([#176](https://github.com/scolladon/apex-mutation-testing/issues/176)) ([3774e61](https://github.com/scolladon/apex-mutation-testing/commit/3774e61da236929712f7b12e0539704c9987761b))
+
 ## [2.1.0](https://github.com/scolladon/apex-mutation-testing/compare/v2.0.0...v2.1.0) (2026-12-01)
 
 
