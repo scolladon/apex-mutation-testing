@@ -12,7 +12,6 @@ import {
 } from '../../service/coverageStrategy.js'
 import { timeExecution } from '../../service/timeUtils.js'
 import type { ApexClass } from '../../type/ApexClass.js'
-import type { TestClassResolutions } from '../../type/TestClassResolution.js'
 import type { TestMethodId } from '../../type/TestMethodId.js'
 import type { ApexClassDeployer } from './apexClassDeployer.js'
 import { DeploymentFailedError } from './apexClassRepository.js'
@@ -34,7 +33,6 @@ export class OrgMutationTestBed implements MutationTestBed {
   public async prepare(
     original: ApexClass,
     perimeter: string[],
-    _resolutions: TestClassResolutions,
     hooks: PrepareHooks
   ): Promise<Baseline> {
     this.original = original
