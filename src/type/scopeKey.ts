@@ -1,4 +1,5 @@
 import type {
+  ConstructorDeclarationContext,
   FormalParametersContext,
   MethodDeclarationContext,
 } from 'apex-parser'
@@ -15,3 +16,8 @@ const parameterTypes = (params: FormalParametersContext): string =>
 
 export const methodScopeKey = (ctx: MethodDeclarationContext): string =>
   `${ctx.id().text}(${parameterTypes(ctx.formalParameters())})`.toLowerCase()
+
+export const constructorScopeKey = (
+  ctx: ConstructorDeclarationContext
+): string =>
+  `new ${ctx.qualifiedName().text}(${parameterTypes(ctx.formalParameters())})`.toLowerCase()

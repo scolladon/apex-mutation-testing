@@ -2,12 +2,17 @@ import { ParserRuleContext } from 'antlr4ts'
 import { Interval } from 'antlr4ts/misc/Interval.js'
 import type { ParseTree } from 'antlr4ts/tree/ParseTree.js'
 import {
+  ConstructorDeclarationContext,
   DotMethodCallContext,
   ExpressionListContext,
   MethodDeclarationContext,
 } from 'apex-parser'
 import { APEX_TYPE } from '../type/ApexMethod.js'
-import { CLASS_SCOPE, methodScopeKey } from '../type/scopeKey.js'
+import {
+  CLASS_SCOPE,
+  constructorScopeKey,
+  methodScopeKey,
+} from '../type/scopeKey.js'
 import type { ResolvedType, TypeRegistry } from '../type/TypeRegistry.js'
 
 const INTEGER_LITERAL: ResolvedType = {
@@ -60,6 +65,9 @@ export function getEnclosingScope(ctx: ParserRuleContext): string {
   while (current) {
     if (current instanceof MethodDeclarationContext) {
       return methodScopeKey(current)
+    }
+    if (current instanceof ConstructorDeclarationContext) {
+      return constructorScopeKey(current)
     }
     current = current.parent as ParserRuleContext | undefined
   }

@@ -154,6 +154,27 @@ describe('astUtils', () => {
       expect(result).toBe(TestUtil.methodScope('foo'))
     })
 
+    it('Given a context inside a constructor, When called, Then returns the constructor scope', () => {
+      // Arrange
+      const source = 'Probe(Integer n) {}'
+      const constructorCtx = new ApexParser(
+        new CommonTokenStream(
+          new ApexLexer(new CaseInsensitiveInputStream('test', source))
+        )
+      )
+        .classBodyDeclaration()
+        .memberDeclaration()
+        ?.constructorDeclaration()
+      const ctx = new ParserRuleContext()
+      TestUtil.setParent(ctx, constructorCtx as ParserRuleContext)
+
+      // Act
+      const result = getEnclosingScope(ctx)
+
+      // Assert
+      expect(result).toBe('new probe(integer)')
+    })
+
     it('Given a context without a member ancestor, When called, Then returns the class scope', () => {
       // Arrange
       const ctx = new ParserRuleContext()

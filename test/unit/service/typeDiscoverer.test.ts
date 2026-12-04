@@ -1270,6 +1270,71 @@ describe('TypeDiscoverer', () => {
     })
   })
 
+  describe('constructor scopes', () => {
+    it('Given a constructor with a parameter and a local, When analyze, Then both resolve under the constructor key', async () => {
+      // Arrange
+      const code = 'public class C { C(Integer n) { String s; } }'
+      const sut = new TypeDiscoverer()
+
+      // Act
+      const { typeRegistry } = await sut.analyzeFull(code)
+
+      // Assert
+      expect(typeRegistry.resolveType('new c(integer)', 'n')?.typeName).toBe(
+        'integer'
+      )
+      expect(typeRegistry.resolveType('new c(integer)', 's')?.typeName).toBe(
+        'string'
+      )
+    })
+
+    it('Given overloaded constructors sharing a parameter name, When analyze, Then each key keeps its own type', async () => {
+      // Arrange
+      const code = 'public class C { C(String s) {} C(Integer s) {} }'
+      const sut = new TypeDiscoverer()
+
+      // Act
+      const { typeRegistry } = await sut.analyzeFull(code)
+
+      // Assert
+      expect(typeRegistry.resolveType('new c(string)', 's')?.typeName).toBe(
+        'string'
+      )
+      expect(typeRegistry.resolveType('new c(integer)', 's')?.typeName).toBe(
+        'integer'
+      )
+    })
+
+    it('Given an inner class constructor, When analyze, Then its parameters resolve under the inner class name', async () => {
+      // Arrange
+      const code =
+        'public class O { class Inner { Inner(ApexJobFactory f, Integer i) {} } }'
+      const sut = new TypeDiscoverer()
+
+      // Act
+      const { typeRegistry } = await sut.analyzeFull(code)
+
+      // Assert
+      const key = 'new inner(apexjobfactory,integer)'
+      expect(typeRegistry.resolveType(key, 'i')?.typeName).toBe('integer')
+      expect(typeRegistry.resolveType(key, 'f')?.typeName).toBe(
+        'apexjobfactory'
+      )
+    })
+
+    it('Given a constructor variable, When resolving from a method scope, Then it is not visible', async () => {
+      // Arrange
+      const code = 'public class C { C(Integer n) {} void m() {} }'
+      const sut = new TypeDiscoverer()
+
+      // Act
+      const { typeRegistry } = await sut.analyzeFull(code)
+
+      // Assert
+      expect(typeRegistry.resolveType('m()', 'n')).toBeNull()
+    })
+  })
+
   describe('elementType is an absent key, not an undefined value', () => {
     it('Given a plain return type, When analyze, Then the method entry carries no elementType key', async () => {
       // Arrange — `resolveType` rebuilds ResolvedType behind the same

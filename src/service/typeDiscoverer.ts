@@ -6,11 +6,12 @@ import {
   ApexParserListener,
   CaseInsensitiveInputStream,
   CommonTokenStream,
+  type ConstructorDeclarationContext,
   type MethodDeclarationContext,
   ParseTreeWalker,
 } from 'apex-parser'
 import type { ApexMethod } from '../type/ApexMethod.js'
-import { methodScopeKey } from '../type/scopeKey.js'
+import { constructorScopeKey, methodScopeKey } from '../type/scopeKey.js'
 import { classifyApexType, TypeRegistry } from '../type/TypeRegistry.js'
 import { TypeMatcher } from './typeMatcher.js'
 
@@ -160,6 +161,14 @@ class TypeDiscoverListener implements ApexParserListener {
       depth += delimiterDepthDelta(ch)
     }
     return count
+  }
+
+  enterConstructorDeclaration(ctx: ConstructorDeclarationContext): void {
+    this.openScope(constructorScopeKey(ctx))
+  }
+
+  exitConstructorDeclaration(): void {
+    this.closeScope()
   }
 
   exitMethodDeclaration(): void {
