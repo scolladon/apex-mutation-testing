@@ -369,7 +369,7 @@ describe('NonVoidMethodCallMutator', () => {
         expect(sut._mutations[0].replacement).toBe("''")
       })
 
-      it('Given no enclosing method, When assigning method call, Then should NOT mutate', () => {
+      it('Given target only declared in a method scope and no enclosing member, When assigning method call, Then should NOT mutate', () => {
         // Arrange
         const typeRegistry = createTypeRegistryWithVars(
           'testMethod',
@@ -1596,11 +1596,8 @@ describe('NonVoidMethodCallMutator', () => {
         expect(sut._mutations).toHaveLength(0)
       })
 
-      it('Given no enclosing method but class field exists with same name, When assigning method call, Then should NOT mutate (kills !methodName → false mutant)', () => {
+      it('Given no enclosing member and a class field, When assigning method call to it, Then should mutate with the field default', () => {
         // Arrange
-        // The guard `if (!methodName) { return }` with condition mutated to false would
-        // let execution continue. resolveType(null, 'x') falls back to classFields.get('x')
-        // which finds the type and would create a spurious mutation.
         const typeRegistry = createTypeRegistryWithVars(
           'testMethod',
           new Map(),
@@ -1610,13 +1607,13 @@ describe('NonVoidMethodCallMutator', () => {
         sut._mutations = []
         const methodCall = createMethodCallExpression('getValue()')
         const assignCtx = createAssignExpression('x', methodCall)
-        // No setEnclosingMethod — methodName will be null
 
         // Act
         sut.enterAssignExpression(assignCtx)
 
-        // Assert — must return early at !methodName, not fall through to classField resolution
-        expect(sut._mutations).toHaveLength(0)
+        // Assert
+        expect(sut._mutations).toHaveLength(1)
+        expect(sut._mutations[0].replacement).toBe('0')
       })
 
       it('Given non-PRC RHS with MethodCallExpression child, When assigning to known variable, Then should NOT mutate (kills !(rhs instanceof PRC) → false mutant)', () => {

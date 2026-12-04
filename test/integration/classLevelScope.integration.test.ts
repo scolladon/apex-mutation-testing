@@ -5,6 +5,7 @@ import { ArithmeticOperatorMutator } from '../../src/mutator/arithmeticOperatorM
 import type { BaseListener } from '../../src/mutator/baseListener.js'
 import { MutationListener } from '../../src/mutator/mutationListener.js'
 import { NakedReceiverMutator } from '../../src/mutator/nakedReceiverMutator.js'
+import { NonVoidMethodCallMutator } from '../../src/mutator/nonVoidMethodCallMutator.js'
 import { UnaryOperatorInsertionMutator } from '../../src/mutator/unaryOperatorInsertionMutator.js'
 import { TypeDiscoverer } from '../../src/service/typeDiscoverer.js'
 import { AliasTypeMatcher } from '../../src/service/typeMatcher.js'
@@ -156,6 +157,27 @@ describe('Class-level scope resolution', () => {
 
       // Assert
       expect(result.map(m => m.replacement)).toEqual(['raw'])
+    })
+  })
+
+  describe('Given a static block assigning a method call to a field', () => {
+    it('When mutating, Then the call is replaced by the field default', async () => {
+      // Arrange
+      const code = `public class Sample {
+  static Integer total;
+  static Integer compute() { return 1; }
+  static {
+    total = compute();
+  }
+}`
+
+      // Act
+      const result = await mutate(code, new Set([5]), r => [
+        new NonVoidMethodCallMutator(r),
+      ])
+
+      // Assert
+      expect(result.map(m => m.replacement)).toEqual(['0'])
     })
   })
 })
