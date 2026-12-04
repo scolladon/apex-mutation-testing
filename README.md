@@ -671,7 +671,8 @@ FLAGS
                                      section and its top-level "threshold"
       --exclude-mutators=<value>...  Mutator names to exclude
       --include-mutators=<value>...  Mutator names to include (e.g. DecisionOperator, ConnectorBypass)
-      --threshold=<value>            Minimum mutation score (0-100) required for the command to succeed; not applied when no mutant is scored
+      --threshold=<value>            Minimum mutation score (0-100) required for the command to succeed; not applied
+                                     when no mutant is scored
 
 GLOBAL FLAGS
   --flags-dir=<value>  Import flag values from a directory.
@@ -758,7 +759,8 @@ FLAGS
                                          lower bound → DSATUR heuristic → exact backtracking coloring. Off by default.
       --test-suite=<value>...            Apex test suite name(s) whose classes define the mutation perimeter. Repeat the
                                          flag or pass a comma-delimited list. Suite names are case-sensitive.
-      --threshold=<value>                Minimum mutation score (0-100) required for the command to succeed; not applied when no mutant is scored
+      --threshold=<value>                Minimum mutation score (0-100) required for the command to succeed; not applied
+                                         when no mutant is scored
 
 GLOBAL FLAGS
   --flags-dir=<value>  Import flag values from a directory.
