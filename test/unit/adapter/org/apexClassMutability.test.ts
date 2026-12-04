@@ -1,11 +1,11 @@
 import {
   type ApexClassCandidate,
-  isMutableIn,
+  isMutableApexClass,
   selectMutableClass,
 } from '../../../../src/adapter/org/apexClassMutability.js'
 
 describe('apexClassMutability', () => {
-  describe('isMutableIn', () => {
+  describe('isMutableApexClass', () => {
     it.each([
       ['unmanaged', true],
       ['installedEditable', true],
@@ -19,104 +19,38 @@ describe('apexClassMutability', () => {
       ['somethingNew', false],
       ['Unmanaged', false],
     ])(
-      'Given ManageableState %s, When isMutableIn, Then returns %s',
+      'Given ManageableState %s, When isMutableApexClass, Then returns %s',
       (state, expected) => {
         // Arrange
-        const sut = isMutableIn(null)
+        const sut = { NamespacePrefix: null, ManageableState: state }
 
         // Act
-        const result = sut({ NamespacePrefix: null, ManageableState: state })
+        const result = isMutableApexClass(sut)
 
         // Assert
         expect(result).toBe(expected)
       }
     )
 
-    it.each([
-      [null, null],
-      ['probens', 'probens'],
-      ['PROBENS', 'probens'],
-      ['', null],
-    ])(
-      'Given a row without ManageableState in namespace %j and org %j, When isMutableIn, Then returns true',
-      (rowNamespace, orgNamespace) => {
-        // Arrange
-        const sut = isMutableIn(orgNamespace)
+    it('Given a row without the ManageableState key, When isMutableApexClass, Then false', () => {
+      // Arrange
+      const sut = { NamespacePrefix: null } as unknown as ApexClassCandidate
 
-        // Act
-        const result = sut({ NamespacePrefix: rowNamespace })
+      // Act
+      const result = isMutableApexClass(sut)
 
-        // Assert
-        expect(result).toBe(true)
-      }
-    )
-
-    it.each([
-      ['probens', null],
-      [null, 'namespaced'],
-    ])(
-      'Given a row without ManageableState in namespace %j and org %j, When isMutableIn, Then returns false',
-      (rowNamespace, orgNamespace) => {
-        // Arrange
-        const sut = isMutableIn(orgNamespace)
-
-        // Act
-        const result = sut({ NamespacePrefix: rowNamespace })
-
-        // Assert
-        expect(result).toBe(false)
-      }
-    )
-
-    it.each([[null], ['installed']])(
-      'Given ManageableState %j in the own namespace, When isMutableIn, Then returns false',
-      state => {
-        // Arrange
-        const sut = isMutableIn('probens')
-
-        // Act
-        const result = sut({
-          NamespacePrefix: 'probens',
-          ManageableState: state,
-        })
-
-        // Assert
-        expect(result).toBe(false)
-      }
-    )
+      // Assert
+      expect(result).toBe(false)
+    })
   })
 
   describe('selectMutableClass', () => {
-    it('Given one row without ManageableState, When selectMutableClass, Then returns mutable', () => {
-      // Arrange
-      const candidate: ApexClassCandidate = { NamespacePrefix: null }
-      const sut: ApexClassCandidate[] = [candidate]
-
-      // Act
-      const result = selectMutableClass(sut, null, isMutableIn(null))
-
-      // Assert
-      expect(result).toEqual({ kind: 'mutable', candidate })
-    })
-
-    it('Given a foreign row without ManageableState and a matching lookup owner, When selectMutableClass, Then the lookup owner does not make it mutable', () => {
-      // Arrange
-      const candidate: ApexClassCandidate = { NamespacePrefix: 'probens' }
-      const sut: ApexClassCandidate[] = [candidate]
-
-      // Act
-      const result = selectMutableClass(sut, 'probens', isMutableIn(null))
-
-      // Assert
-      expect(result).toEqual({ kind: 'not-mutable', candidates: [candidate] })
-    })
-
     it('Given no candidates, When selectMutableClass, Then returns not-found', () => {
       // Arrange
       const sut: ApexClassCandidate[] = []
 
       // Act
-      const result = selectMutableClass(sut, null, isMutableIn(null))
+      const result = selectMutableClass(sut, null)
 
       // Assert
       expect(result).toEqual({ kind: 'not-found' })
@@ -129,7 +63,7 @@ describe('apexClassMutability', () => {
       ]
 
       // Act
-      const result = selectMutableClass(sut, 'namespaced', isMutableIn(null))
+      const result = selectMutableClass(sut, 'namespaced')
 
       // Assert
       expect(result).toEqual({ kind: 'not-mutable', candidates: sut })
@@ -144,7 +78,7 @@ describe('apexClassMutability', () => {
       ]
 
       // Act
-      const result = selectMutableClass(sut, 'namespaced', isMutableIn(null))
+      const result = selectMutableClass(sut, 'namespaced')
 
       // Assert
       expect(result).toEqual({ kind: 'not-mutable', candidates: sut })
@@ -165,7 +99,7 @@ describe('apexClassMutability', () => {
       const sut: ApexClassCandidate[] = [foreign, own]
 
       // Act
-      const result = selectMutableClass(sut, null, isMutableIn(null))
+      const result = selectMutableClass(sut, null)
 
       // Assert
       expect(result).toEqual({ kind: 'mutable', candidate: own })
@@ -186,7 +120,7 @@ describe('apexClassMutability', () => {
       const sut: ApexClassCandidate[] = [mutable, notMutable]
 
       // Act
-      const result = selectMutableClass(sut, 'namespaced', isMutableIn(null))
+      const result = selectMutableClass(sut, 'namespaced')
 
       // Assert
       expect(result).toEqual({ kind: 'unqualified', candidate: mutable })
@@ -205,7 +139,7 @@ describe('apexClassMutability', () => {
       const sut: ApexClassCandidate[] = [first, second]
 
       // Act
-      const result = selectMutableClass(sut, 'namespaced', isMutableIn(null))
+      const result = selectMutableClass(sut, 'namespaced')
 
       // Assert
       expect(result).toEqual({
@@ -227,7 +161,7 @@ describe('apexClassMutability', () => {
       const sut: ApexClassCandidate[] = [own, foreign]
 
       // Act
-      const result = selectMutableClass(sut, 'mockery', isMutableIn(null))
+      const result = selectMutableClass(sut, 'mockery')
 
       // Assert
       expect(result).toEqual({ kind: 'mutable', candidate: own })
@@ -246,7 +180,7 @@ describe('apexClassMutability', () => {
       const sut: ApexClassCandidate[] = [foreign, own]
 
       // Act
-      const result = selectMutableClass(sut, null, isMutableIn(null))
+      const result = selectMutableClass(sut, null)
 
       // Assert
       expect(result).toEqual({ kind: 'mutable', candidate: own })

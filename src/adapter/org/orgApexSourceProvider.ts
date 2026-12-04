@@ -23,7 +23,10 @@ import type {
   ApexClassCandidate,
   TargetClassSelection,
 } from './apexClassMutability.js'
-import { isMutableIn, selectMutableClass } from './apexClassMutability.js'
+import {
+  isMutableApexClass,
+  selectMutableClass,
+} from './apexClassMutability.js'
 import type {
   ApexClassBodyCandidate,
   ApexClassRepository,
@@ -44,9 +47,9 @@ import {
   toApexClassTypeName,
 } from './orgTypeNames.js'
 
-// Absent is a verdict, not an exception: the local `aer` backend's ApexClass
-// rows carry no ManageableState key, and a refused row must say so readably
-// rather than printing `undefined`.
+// Absent is a verdict, not an exception: the org can report `null`, and a
+// backend that omits the key delivers `undefined`, which reads the same; a
+// refused row must say so readably rather than printing `undefined`.
 const NO_STATE_REPORTED = 'none reported'
 const observedState = (state: ApexClassCandidate['ManageableState']): string =>
   state ?? NO_STATE_REPORTED
@@ -148,11 +151,7 @@ export class OrgApexSourceProvider implements ApexSourceProvider {
           )
     // A qualifier names the namespace that owns this lookup; absent one, the
     // org's own does.
-    return selectMutableClass(
-      scoped,
-      ref.namespace ?? this.orgNamespace,
-      isMutableIn(this.orgNamespace)
-    )
+    return selectMutableClass(scoped, ref.namespace ?? this.orgNamespace)
   }
 
   public async assessTargetClass(name: string): Promise<TargetClassVerdict> {
@@ -348,14 +347,13 @@ export class OrgApexSourceProvider implements ApexSourceProvider {
     rows: readonly {
       identity: ApexClassIdentity
       resolution: TestClassResolution
-    }[],
-    isMutable: (row: ApexClassCandidate) => boolean
+    }[]
   ): Set<string> {
     return new Set(
       rows
         .filter(
           ({ identity, resolution }) =>
-            isMutable(identity) &&
+            isMutableApexClass(identity) &&
             // Stryker disable next-line MethodExpression: structurally
             // unreachable — any mutable row whose bare name is in its own
             // lookupKeys is already in the unconditionally-built
@@ -412,14 +410,10 @@ export class OrgApexSourceProvider implements ApexSourceProvider {
         ).toLowerCase(),
       ])
     )
-    const isMutable = isMutableIn(this.orgNamespace)
-    const withheldBareNames = OrgApexSourceProvider.withheldBareNames(
-      rows,
-      isMutable
-    )
+    const withheldBareNames = OrgApexSourceProvider.withheldBareNames(rows)
     const accessible = new Set(
       rows
-        .filter(({ identity }) => isMutable(identity))
+        .filter(({ identity }) => isMutableApexClass(identity))
         .flatMap(({ resolution }) => resolution.lookupKeys)
     )
     const skipped = apexTestClassNames

@@ -72,7 +72,7 @@ describe('OrgApexSourceProvider', () => {
       expect(result).toEqual({ kind: 'mutable' })
     })
 
-    it('Given an own-namespace candidate without ManageableState, When assessTargetClass, Then resolves mutable', async () => {
+    it('Given an own-namespace candidate without ManageableState, When assessTargetClass, Then resolves not-mutable', async () => {
       // Arrange
       readBodyCandidatesMock.mockResolvedValueOnce([
         { NamespacePrefix: 'namespaced' },
@@ -82,7 +82,10 @@ describe('OrgApexSourceProvider', () => {
       const result = await sut.assessTargetClass('Mutation')
 
       // Assert
-      expect(result).toEqual({ kind: 'mutable' })
+      expect(result).toEqual({
+        kind: 'not-mutable',
+        states: ['none reported'],
+      })
     })
 
     it('Given a foreign qualified candidate without ManageableState, When assessTargetClass, Then resolves not-mutable', async () => {
@@ -335,7 +338,7 @@ describe('OrgApexSourceProvider', () => {
   })
 
   describe('readClass', () => {
-    it('Given an own-namespace candidate without ManageableState, When readClass, Then resolves that candidate', async () => {
+    it('Given an own-namespace candidate without ManageableState, When readClass, Then resolves not-mutable', async () => {
       // Arrange
       const candidate = {
         Id: '01p000000000010',
@@ -345,10 +348,16 @@ describe('OrgApexSourceProvider', () => {
       readBodyCandidatesMock.mockResolvedValueOnce([candidate])
 
       // Act
-      const result = await sut.readClass('Mutation')
+      const rejection = sut.readClass('Mutation')
 
       // Assert
-      expect(result).toBe(candidate)
+      await expect(rejection).rejects.toBeInstanceOf(ApexClassNotMutableError)
+      await expect(rejection).rejects.toThrow(
+        "Apex class 'Mutation' is not modifiable on this org"
+      )
+      await expect(rejection).rejects.toMatchObject({
+        states: ['none reported'],
+      })
     })
 
     it('Given a mutable candidate, When readClass, Then resolves the selected candidate', async () => {
@@ -1645,7 +1654,7 @@ describe('OrgApexSourceProvider', () => {
     })
 
     describe('mutability', () => {
-      it('should resolve with an empty skipped list when an own-namespace row carries no ManageableState', async () => {
+      it('should resolve as not-accessible when an own-namespace row carries no ManageableState', async () => {
         // Arrange
         readIdentitiesMock.mockResolvedValueOnce([
           {
@@ -1659,10 +1668,12 @@ describe('OrgApexSourceProvider', () => {
         const result = await sut.assessPerimeter(['MutationTest'])
 
         // Assert
-        expect(result.skipped).toEqual([])
+        expect(result.skipped).toEqual([
+          { className: 'MutationTest', reason: 'not-accessible' },
+        ])
       })
 
-      it('should resolve a no-namespace row without ManageableState as accessible on a no-namespace org', async () => {
+      it('should resolve a no-namespace row without ManageableState as not-accessible on a no-namespace org', async () => {
         // Arrange
         const nullOrgSut = providerFor(null)
         readIdentitiesMock.mockResolvedValueOnce([
@@ -1679,10 +1690,9 @@ describe('OrgApexSourceProvider', () => {
         ])
 
         // Assert
-        expect(result.skipped).toEqual([])
-        expect(result.resolutions[0].displayName).toBe(
-          'FieldValueComparatorTest'
-        )
+        expect(result.skipped).toEqual([
+          { className: 'FieldValueComparatorTest', reason: 'not-accessible' },
+        ])
       })
 
       it.each([['ArgumentTest'], ['mockery.ArgumentTest']])(
@@ -1748,8 +1758,7 @@ describe('OrgApexSourceProvider', () => {
       })
 
       it('should resolve with a not-accessible verdict when a row carries a null ManageableState', async () => {
-        // Arrange — a present `null` fails closed; it is distinct from an
-        // absent key, which is judged by namespace instead.
+        // Arrange — a present `null` fails closed
         readIdentitiesMock.mockResolvedValueOnce([
           {
             Id: '01p000000000006',
