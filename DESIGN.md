@@ -1213,7 +1213,7 @@ An **equivalent mutant** is one that modifies code but produces identical observ
 
 ### Already-empty return
 
-`EmptyReturnMutator` compares the return expression's token text, case-folded and without whitespace, against the empty spellings of the declared type: `new List<E>()`, `new E[]{}` and `new E[0]` for list and array types; `new Set<E>()` and `new Map<K,V>()` for sets and maps. The comparison is an equality, so a containing expression (`wrap(new List<Id>())`, a ternary) is still mutated. A match yields no mutant.
+`EmptyReturnMutator` compares the return expression's token text, case-folded and without whitespace, against the empty spellings of the declared type: `new List<E>()`, `new List<E>{}`, `new E[]{}` and `new E[0]` for list and array types; `new Set<E>()`, `new Set<E>{}`, `new Map<K,V>()` and `new Map<K,V>{}` for sets and maps. The comparison is an equality, so a containing expression (`wrap(new List<Id>())`, a ternary) is still mutated. A match yields no mutant.
 
 ### Arithmetic Identity Elements
 

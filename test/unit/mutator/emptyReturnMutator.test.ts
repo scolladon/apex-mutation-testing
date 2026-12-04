@@ -203,6 +203,14 @@ describe('EmptyReturnMutator', () => {
       { type: 'List<Id>', value: 'newId[0]', expected: true },
       { type: 'Id[]', value: 'newList<Id>()', expected: true },
       { type: 'Id[]', value: 'newId[]{}', expected: true },
+      { type: 'List<Id>', value: 'newList<Id>{}', expected: true },
+      { type: 'Id[]', value: 'newList<Id>{}', expected: true },
+      { type: 'Set<String>', value: 'newSet<String>{}', expected: true },
+      {
+        type: 'Map<Id,Account>',
+        value: 'newMap<Id,Account>{}',
+        expected: true,
+      },
       {
         type: 'Map<String, Integer>',
         value: 'newMap<String,Integer>()',

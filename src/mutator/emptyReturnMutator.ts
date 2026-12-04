@@ -37,12 +37,13 @@ const emptyCollectionSpellings = (typeName: string): ReadonlySet<string> => {
   if (element !== null) {
     return new Set([
       `newlist<${element}>()`,
+      `newlist<${element}>{}`,
       `new${element}[]{}`,
       `new${element}[0]`,
     ])
   }
   return type.startsWith(SET_PREFIX) || type.startsWith(MAP_PREFIX)
-    ? new Set([`new${type}()`])
+    ? new Set([`new${type}()`, `new${type}{}`])
     : NO_SPELLINGS
 }
 

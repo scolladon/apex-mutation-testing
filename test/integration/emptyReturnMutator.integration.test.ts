@@ -232,6 +232,10 @@ describe('EmptyReturnMutator Integration', () => {
       'Id[] e() { return new List<Id>(); }',
       'List<Id> z() { return new Id[0]; }',
       'Id[] y() { return new Id[0]; }',
+      'List<Id> f() { return new List<Id>{}; }',
+      'Id[] g() { return new List<Id>{}; }',
+      'Set<String> i() { return new Set<String>{ }; }',
+      'Map<Id, Account> j() { return new Map<Id, Account>{}; }',
     ])('Given %s, When mutating, Then no mutation', async method => {
       // Arrange
       const code = `public class TestClass {\n  public static ${method}\n}`
