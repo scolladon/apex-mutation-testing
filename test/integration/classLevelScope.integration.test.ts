@@ -12,7 +12,7 @@ import { AliasTypeMatcher } from '../../src/service/typeMatcher.js'
 import type { TypeRegistry } from '../../src/type/TypeRegistry.js'
 
 describe('Class-level scope resolution', () => {
-  const mutate = async (
+  const sut = async (
     code: string,
     coveredLines: Set<number>,
     build: (r: TypeRegistry) => BaseListener[],
@@ -40,7 +40,7 @@ describe('Class-level scope resolution', () => {
   const STATEMENT_LINE = 6
 
   const unary = (code: string) =>
-    mutate(
+    sut(
       code,
       new Set([STATEMENT_LINE]),
       r => [new UnaryOperatorInsertionMutator(r)],
@@ -76,7 +76,7 @@ describe('Class-level scope resolution', () => {
   })
 
   const arithmetic = (code: string) =>
-    mutate(code, new Set([2]), r => [
+    sut(code, new Set([2]), r => [
       new ArithmeticOperatorMutator(r),
       new ArithmeticOperatorDeletionMutator(r),
     ]).then(ms =>
@@ -117,11 +117,17 @@ describe('Class-level scope resolution', () => {
       const result = await arithmetic(code)
 
       // Assert
-      expect(result.length).toBeGreaterThan(0)
+      expect(result.map(m => m.replacement)).toEqual([
+        '-',
+        '*',
+        '/',
+        'base',
+        'extra',
+      ])
     })
   })
   const only = (name: string) => (code: string, line: number) =>
-    mutate(code, new Set([line]), r => [
+    sut(code, new Set([line]), r => [
       new ArgumentPropagationMutator(r),
       new NakedReceiverMutator(r),
     ]).then(ms => ms.filter(m => m.mutationName === name))
@@ -172,7 +178,7 @@ describe('Class-level scope resolution', () => {
 }`
 
       // Act
-      const result = await mutate(code, new Set([5]), r => [
+      const result = await sut(code, new Set([5]), r => [
         new NonVoidMethodCallMutator(r),
       ])
 

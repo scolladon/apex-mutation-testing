@@ -420,7 +420,7 @@ describe('astUtils', () => {
       // Actually the `|| → &&` mutant here changes: `!lastChild.children || lastChild.children.length < 3`
       //   to `!lastChild.children && lastChild.children.length < 3`.
       //   With non-null children (length=2): `false && 2 < 3 = false` → doesn't return early
-      //   → proceeds, methodName = children[0].text, enclosingMethod = 'testMethod',
+      //   → proceeds, methodName = children[0].text, scope = methodScope('testMethod'),
       //   resolveType = STRING → returns non-null. Test expects null → caught!
       const typeTable = new Map<string, ApexMethod>()
       typeTable.set('transform', {

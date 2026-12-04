@@ -906,7 +906,7 @@ describe('TypeDiscoverer', () => {
     })
 
     it('Given field declaration without initializer, When analyze, Then field is tracked', async () => {
-      // Arrange — exercises trackVariableDeclaration for fields
+      // Arrange
       const code = `
         public class TestClass {
           Integer count;
@@ -975,9 +975,7 @@ describe('TypeDiscoverer', () => {
     })
 
     it('Given comma is never a direct child of localVariableDeclaration, When analyze, Then comma is not tracked as a variable name', async () => {
-      // Arrange — the ',' filter in trackVariableDeclaration protects against comma leaking in.
-      // In ANTLR's Apex grammar, multiple declarators are grouped in a VariableDeclaratorsContext,
-      // so ',' never appears as a direct child of localVariableDeclaration.
+      // Arrange — declarator names come from each declarator id, never from separator tokens.
       // This test documents and verifies that intent: comma must not become a variable name.
       const code = `
         public class TestClass {
@@ -1001,9 +999,7 @@ describe('TypeDiscoverer', () => {
     })
 
     it('Given equals sign is never a direct child of localVariableDeclaration, When analyze, Then equals is not tracked as a variable name', async () => {
-      // Arrange — the '=' filter in trackVariableDeclaration protects against '=' leaking in.
-      // The VariableDeclaratorsContext wraps declarators so '=' never appears at the declaration level.
-      // This confirms the filter's intent: '=' must not become a variable name.
+      // Arrange — declarator names come from each declarator id, never from the initializer.
       const code = `
         public class TestClass {
           public void process() {

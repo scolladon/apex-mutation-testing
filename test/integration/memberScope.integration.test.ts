@@ -10,7 +10,7 @@ import { AliasTypeMatcher } from '../../src/service/typeMatcher.js'
 import type { TypeRegistry } from '../../src/type/TypeRegistry.js'
 
 describe('Member scope resolution', () => {
-  const mutate = async (
+  const sut = async (
     code: string,
     coveredLines: Set<number>,
     build: (r: TypeRegistry) => BaseListener[],
@@ -40,7 +40,7 @@ describe('Member scope resolution', () => {
   const INTEGER_OVERLOAD_LINE = 7
 
   const unaryOn = (line: number) =>
-    mutate(OVERLOADS, new Set([line]), r => [
+    sut(OVERLOADS, new Set([line]), r => [
       new UnaryOperatorInsertionMutator(r),
     ]).then(ms =>
       ms.filter(m => m.mutationName === 'UnaryOperatorInsertionMutator')
@@ -48,7 +48,6 @@ describe('Member scope resolution', () => {
 
   describe('Given overloads sharing a parameter name with different types', () => {
     it('When mutating the String overload, Then no unary operator is inserted', async () => {
-      // Arrange
       // Act
       const result = await unaryOn(STRING_OVERLOAD_LINE)
 
@@ -57,7 +56,6 @@ describe('Member scope resolution', () => {
     })
 
     it('When mutating the Integer overload, Then unary operators are inserted', async () => {
-      // Arrange
       // Act
       const result = await unaryOn(INTEGER_OVERLOAD_LINE)
 
@@ -71,7 +69,7 @@ describe('Member scope resolution', () => {
       ms.filter(m => m.mutationName === mutationName)
 
     const unaryIn = (code: string, line: number) =>
-      mutate(code, new Set([line]), r => [
+      sut(code, new Set([line]), r => [
         new UnaryOperatorInsertionMutator(r),
       ]).then(named('UnaryOperatorInsertionMutator'))
 
@@ -161,7 +159,7 @@ describe('Member scope resolution', () => {
 }`
 
       // Act
-      const result = await mutate(code, new Set([4]), r => [
+      const result = await sut(code, new Set([4]), r => [
         new ArithmeticOperatorMutator(r),
       ]).then(named('ArithmeticOperatorMutator'))
 
@@ -179,7 +177,7 @@ describe('Member scope resolution', () => {
 }`
 
       // Act
-      const result = await mutate(
+      const result = await sut(
         code,
         new Set([4]),
         r => [new ArgumentPropagationMutator(r)],
@@ -201,7 +199,7 @@ describe('Member scope resolution', () => {
 }`
 
       // Act
-      const result = await mutate(code, new Set([5]), r => [
+      const result = await sut(code, new Set([5]), r => [
         new NonVoidMethodCallMutator(r),
       ]).then(named('NonVoidMethodCallMutator'))
 

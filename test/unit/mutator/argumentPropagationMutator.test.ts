@@ -390,7 +390,7 @@ describe('ArgumentPropagationMutator', () => {
         ],
       }
 
-      // Build a ctx with a parent MethodDeclarationContext so enclosingMethod is found
+      // Build a ctx with a parent MethodDeclarationContext so its scope is found
       const ctx = {
         childCount: 1,
         text: 'process()',
