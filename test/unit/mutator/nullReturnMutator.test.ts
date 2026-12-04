@@ -2,6 +2,7 @@ import { ParserRuleContext } from 'antlr4ts'
 import { MethodDeclarationContext } from 'apex-parser'
 import { NullReturnMutator } from '../../../src/mutator/nullReturnMutator.js'
 import { APEX_TYPE, ApexMethod } from '../../../src/type/ApexMethod.js'
+import type { TypeRegistry } from '../../../src/type/TypeRegistry.js'
 import { TestUtil } from '../../utils/testUtil.js'
 
 function createTypeRegistry(

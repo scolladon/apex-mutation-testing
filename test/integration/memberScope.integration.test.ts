@@ -7,6 +7,7 @@ import { NonVoidMethodCallMutator } from '../../src/mutator/nonVoidMethodCallMut
 import { UnaryOperatorInsertionMutator } from '../../src/mutator/unaryOperatorInsertionMutator.js'
 import { TypeDiscoverer } from '../../src/service/typeDiscoverer.js'
 import { AliasTypeMatcher } from '../../src/service/typeMatcher.js'
+import type { ApexMutation } from '../../src/type/ApexMutation.js'
 import type { TypeRegistry } from '../../src/type/TypeRegistry.js'
 
 describe('Member scope resolution', () => {
@@ -65,7 +66,7 @@ describe('Member scope resolution', () => {
   })
 
   describe('Given constructors', () => {
-    const named = (mutationName: string) => (ms: { mutationName: string }[]) =>
+    const named = (mutationName: string) => (ms: ApexMutation[]) =>
       ms.filter(m => m.mutationName === mutationName)
 
     const unaryIn = (code: string, line: number) =>
