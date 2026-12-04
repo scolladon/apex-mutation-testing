@@ -6,10 +6,7 @@ import {
 import type { ApexSettingsRepository } from '../../../../src/adapter/org/apexSettingsRepository.js'
 import type { ApexTestRunner } from '../../../../src/adapter/org/apexTestRunner.js'
 import { OrgMutationTestBed } from '../../../../src/adapter/org/orgMutationTestBed.js'
-import {
-  CompilationCheckFailedError,
-  UnresolvedTestClassError,
-} from '../../../../src/port/mutationTestBed.js'
+import { CompilationCheckFailedError } from '../../../../src/port/mutationTestBed.js'
 import {
   AggregateCoverageStrategy,
   PerTestCoverageStrategy,
@@ -407,7 +404,7 @@ describe('OrgMutationTestBed', () => {
       })
     })
 
-    it('Given a prepared run, When evaluate runs, Then the runner receives the run resolutions', async () => {
+    it('Given a prepared run, When evaluate runs, Then the runner receives only the tests', async () => {
       // Arrange
       const { hooks } = recordingHooks()
       await sut.prepare(mockOriginal, ['TestClassTest'], RESOLUTIONS, hooks)
@@ -417,24 +414,8 @@ describe('OrgMutationTestBed', () => {
       await sut.evaluate('mutated body', tests)
 
       // Assert
-      expect(runner.runTestMethods).toHaveBeenCalledWith(tests, RESOLUTIONS)
-      expect(runner.runTestMethods.mock.calls[0][1]).toBe(RESOLUTIONS)
-    })
-
-    it('Given the runner rejects with an unresolved class, When evaluate runs, Then the same instance is rethrown', async () => {
-      // Arrange
-      const { hooks } = recordingHooks()
-      await sut.prepare(mockOriginal, ['TestClassTest'], RESOLUTIONS, hooks)
-      const unresolved = new UnresolvedTestClassError('01pX')
-      runner.runTestMethods.mockRejectedValueOnce(unresolved)
-
-      // Act
-      const result = await sut
-        .evaluate('mutated body', new Set(['a.b']))
-        .catch((error: unknown) => error)
-
-      // Assert
-      expect(result).toBe(unresolved)
+      expect(runner.runTestMethods).toHaveBeenCalledWith(tests)
+      expect(runner.runTestMethods.mock.calls[0]).toHaveLength(1)
     })
 
     it('Given the mutant compiles and the tests run, When evaluate runs, Then it resolves to an executed verdict and deploys the mutated body under the original id', async () => {
