@@ -2,6 +2,7 @@ import {
   APEX_TYPE,
   type ApexType,
   getDefaultValueForApexType,
+  listElementOf,
 } from '../../../src/type/ApexMethod.js'
 
 describe('getDefaultValueForApexType', () => {
@@ -123,4 +124,25 @@ describe('getDefaultValueForApexType', () => {
       }
     )
   })
+})
+
+describe('listElementOf', () => {
+  it.each([
+    { typeName: 'Id[]', expected: 'Id' },
+    { typeName: 'List<Id>', expected: 'Id' },
+    { typeName: 'LIST<Id>', expected: 'Id' },
+    { typeName: 'list<list<id>>', expected: 'list<id>' },
+    { typeName: 'Set<Id>', expected: null },
+    { typeName: 'Map<Id,Account>', expected: null },
+    { typeName: 'String', expected: null },
+  ])(
+    'Given $typeName, When getting the list element, Then returns $expected',
+    ({ typeName, expected }) => {
+      // Arrange & Act
+      const result = listElementOf(typeName)
+
+      // Assert
+      expect(result).toBe(expected)
+    }
+  )
 })

@@ -180,24 +180,37 @@ describe('EmptyReturnMutator', () => {
       { type: 'Double', value: '0.0', expected: true },
       { type: 'Double', value: '42.5', expected: false },
 
-      { type: 'List<String>', value: 'new List<String>()', expected: true },
+      { type: 'List<String>', value: 'newList<String>()', expected: true },
       { type: 'List<String>', value: 'myList', expected: false },
-      { type: 'Set<String>', value: 'new Set<String>()', expected: true },
+      { type: 'Set<String>', value: 'newSet<String>()', expected: true },
       {
         type: 'Set<String>',
-        value: 'new Set<String>{ "value" }',
+        value: "newSet<String>{'value'}",
         expected: false,
       },
       {
-        type: 'Map<String, Integer>',
-        value: 'new Map<String, Integer>()',
+        type: 'Map<String,Integer>',
+        value: 'newMap<String,Integer>()',
         expected: true,
       },
       {
-        type: 'Map<String, Integer>',
-        value: 'new Map<String, Integer>{ "key" => 1 }',
+        type: 'Map<String,Integer>',
+        value: "newMap<String,Integer>{'key'=>1}",
         expected: false,
       },
+      { type: 'List<String>', value: 'NEWLIST<STRING>()', expected: true },
+      { type: 'List<List<Id>>', value: 'newList<List<Id>>()', expected: true },
+      { type: 'List<Id>', value: 'newId[0]', expected: true },
+      { type: 'Id[]', value: 'newList<Id>()', expected: true },
+      { type: 'Id[]', value: 'newId[]{}', expected: true },
+      {
+        type: 'Map<String, Integer>',
+        value: 'newMap<String,Integer>()',
+        expected: true,
+      },
+      { type: 'List<Id>', value: 'wrap(newList<Id>())', expected: false },
+      { type: 'List<Id>', value: 'newList<Id>(ids)', expected: false },
+      { type: 'List<Id>', value: 'null', expected: false },
     ]
 
     it.each(emptyValueCases)(
@@ -237,18 +250,6 @@ describe('EmptyReturnMutator', () => {
           expect(result).toBe(testCase.expected)
         }
       )
-
-      it('Given an array initializer with repeated whitespace, When checking isEmpty, Then it is still recognised', () => {
-        // Arrange — `new  Integer[]{}` uses two spaces; a single-space pattern
-        // would stop matching.
-        const sut = new EmptyReturnMutator()
-
-        // Act
-        const result = sut.isEmptyValue('Integer[]', 'new  Integer[]{}')
-
-        // Assert
-        expect(result).toBe(true)
-      })
 
       it('Given Double type with 00.0 (not anchored at start), When checking isEmpty, Then returns false', () => {
         // Arrange
@@ -477,7 +478,7 @@ describe('EmptyReturnMutator', () => {
       const sut = new EmptyReturnMutator()
 
       // Act
-      const result = sut.isEmptyValue('String[]', 'new String[]{}')
+      const result = sut.isEmptyValue('String[]', 'newString[]{}')
 
       // Assert — kills lowerType.endsWith('[]') removal / || → && mutant
       expect(result).toBe(true)
@@ -499,20 +500,9 @@ describe('EmptyReturnMutator', () => {
       const sut = new EmptyReturnMutator()
 
       // Act
-      const result = sut.isEmptyValue('List<String>', 'new String[]{}')
+      const result = sut.isEmptyValue('List<String>', 'newString[]{}')
 
       // Assert — the second regex /new\s+[^[\]]+\[\s*\]\s*\{\s*\}/ should match
-      expect(result).toBe(true)
-    })
-
-    it('Given List<String> type with spaced array init syntax, When checking isEmpty, Then returns true', () => {
-      // Arrange — exercises whitespace in the array regex
-      const sut = new EmptyReturnMutator()
-
-      // Act
-      const result = sut.isEmptyValue('List<String>', 'new String[ ]{ }')
-
-      // Assert
       expect(result).toBe(true)
     })
 
@@ -521,7 +511,7 @@ describe('EmptyReturnMutator', () => {
       const sut = new EmptyReturnMutator()
 
       // Act
-      const result = sut.isEmptyValue('List<String>', 'new List<String>(1)')
+      const result = sut.isEmptyValue('List<String>', 'newList<String>(1)')
 
       // Assert
       expect(result).toBe(false)
@@ -594,146 +584,6 @@ describe('EmptyReturnMutator', () => {
 
       // Assert
       expect(result).toBe(false)
-    })
-  })
-
-  describe('regex whitespace sensitivity — isEmptyValue', () => {
-    describe('List type regex — multi-space and spaced parens', () => {
-      it('Given List<String> type with multiple spaces after new, When checking isEmpty, Then returns true (kills \\s+ → \\s mutant)', () => {
-        // Arrange — two spaces after 'new' distinguishes \s+ (one-or-more) from \s (exactly one)
-        const sut = new EmptyReturnMutator()
-
-        // Act
-        const result = sut.isEmptyValue('List<String>', 'new  List<String>()')
-
-        // Assert
-        expect(result).toBe(true)
-      })
-
-      it('Given List<String> type with space between > and (, When checking isEmpty, Then returns true (kills \\s* → \\S* mutant)', () => {
-        // Arrange — \s* matches the space before (, \S* would not
-        const sut = new EmptyReturnMutator()
-
-        // Act
-        const result = sut.isEmptyValue('List<String>', 'new List<String> ()')
-
-        // Assert
-        expect(result).toBe(true)
-      })
-
-      it('Given List<String> type with spaces inside parens, When checking isEmpty, Then returns true (kills inner \\s* → \\S* mutant)', () => {
-        // Arrange — \s* inside () matches the spaces, \S* would not
-        const sut = new EmptyReturnMutator()
-
-        // Act
-        const result = sut.isEmptyValue('List<String>', 'new List<String>(  )')
-
-        // Assert
-        expect(result).toBe(true)
-      })
-    })
-
-    describe('Array notation regex — multi-space and spaced braces', () => {
-      it('Given List type with array init and multiple spaces after new, When checking isEmpty, Then returns true (kills \\s+ → \\s mutant)', () => {
-        // Arrange — two spaces after 'new' in the array-init syntax
-        const sut = new EmptyReturnMutator()
-
-        // Act
-        const result = sut.isEmptyValue('List<String>', 'new  String[]{}')
-
-        // Assert
-        expect(result).toBe(true)
-      })
-
-      it('Given List type with array init and space between ] and {, When checking isEmpty, Then returns true (kills \\s* → \\S* mutant)', () => {
-        // Arrange — space between ] and { distinguishes \s* from \S*
-        const sut = new EmptyReturnMutator()
-
-        // Act
-        const result = sut.isEmptyValue('List<String>', 'new String[] {}')
-
-        // Assert
-        expect(result).toBe(true)
-      })
-    })
-
-    describe('Set type regex — multi-space and spaced parens', () => {
-      it('Given Set<String> type with multiple spaces after new, When checking isEmpty, Then returns true (kills \\s+ → \\s mutant)', () => {
-        // Arrange — two spaces after 'new'
-        const sut = new EmptyReturnMutator()
-
-        // Act
-        const result = sut.isEmptyValue('Set<String>', 'new  Set<String>()')
-
-        // Assert
-        expect(result).toBe(true)
-      })
-
-      it('Given Set<String> type with space between > and (, When checking isEmpty, Then returns true (kills \\s* → \\S* mutant)', () => {
-        // Arrange — space between > and (
-        const sut = new EmptyReturnMutator()
-
-        // Act
-        const result = sut.isEmptyValue('Set<String>', 'new Set<String> ()')
-
-        // Assert
-        expect(result).toBe(true)
-      })
-
-      it('Given Set<String> type with spaces inside parens, When checking isEmpty, Then returns true (kills inner \\s* → \\S* mutant)', () => {
-        // Arrange — spaces inside ()
-        const sut = new EmptyReturnMutator()
-
-        // Act
-        const result = sut.isEmptyValue('Set<String>', 'new Set<String>(  )')
-
-        // Assert
-        expect(result).toBe(true)
-      })
-    })
-
-    describe('Map type regex — multi-space and spaced parens', () => {
-      it('Given Map<String,Integer> type with multiple spaces after new, When checking isEmpty, Then returns true (kills \\s+ → \\s mutant)', () => {
-        // Arrange — two spaces after 'new'
-        const sut = new EmptyReturnMutator()
-
-        // Act
-        const result = sut.isEmptyValue(
-          'Map<String,Integer>',
-          'new  Map<String,Integer>()'
-        )
-
-        // Assert
-        expect(result).toBe(true)
-      })
-
-      it('Given Map<String,Integer> type with space between > and (, When checking isEmpty, Then returns true (kills \\s* → \\S* mutant)', () => {
-        // Arrange — space between > and (
-        const sut = new EmptyReturnMutator()
-
-        // Act
-        const result = sut.isEmptyValue(
-          'Map<String,Integer>',
-          'new Map<String,Integer> ()'
-        )
-
-        // Assert
-        expect(result).toBe(true)
-      })
-
-      it('Given Map<String,Integer> type with spaces inside parens, When checking isEmpty, Then returns true (kills inner \\s* → \\S* mutant)', () => {
-        // Arrange — spaces inside ()
-        const sut = new EmptyReturnMutator()
-
-        // Act
-        const result = sut.isEmptyValue(
-          'Map<String,Integer>',
-          'new Map<String,Integer>(  )'
-        )
-
-        // Assert
-        expect(result).toBe(true)
-      })
     })
   })
 

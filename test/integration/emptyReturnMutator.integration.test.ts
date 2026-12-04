@@ -218,4 +218,48 @@ describe('EmptyReturnMutator Integration', () => {
       expect(mutations[0].replacement).toBe('0')
     })
   })
+
+  describe('Given an already-empty collection return, When mutating, Then no mutant is created', () => {
+    it.each([
+      'List<Id> a() { return new List<Id>(); }',
+      'Set<String> b() { return new Set<String>(); }',
+      'Map<Id, Account> c() { return new Map<Id, Account>(); }',
+      'List<Id> h() { return new List<Id> ( ); }',
+      'List<List<Id>> q() { return new List<List<Id>>(); }',
+      'List<Id> r() { return new /*c*/ List<Id>(); }',
+      'Id[] d() { return new Id[]{}; }',
+      'Id[] t() { return NEW ID[]{}; }',
+      'Id[] e() { return new List<Id>(); }',
+      'List<Id> z() { return new Id[0]; }',
+      'Id[] y() { return new Id[0]; }',
+    ])('Given %s, When mutating, Then no mutation', async method => {
+      // Arrange
+      const code = `public class TestClass {\n  public static ${method}\n}`
+      const coveredLines = new Set([2])
+
+      // Act
+      const mutations = await parseAndMutate(code, coveredLines)
+
+      // Assert
+      expect(mutations).toHaveLength(0)
+    })
+  })
+
+  describe('Given a collection return that only contains an empty collection, When mutating, Then the return is still mutated', () => {
+    it.each([
+      'List<Id> s(List<Id> ids) { return wrap(new List<Id>()); }',
+      'List<Id> u(Boolean flag, List<Id> ids) { return flag ? new List<Id>() : ids; }',
+    ])('Given %s, When mutating, Then one mutation', async method => {
+      // Arrange
+      const code = `public class TestClass {\n  public static ${method}\n}`
+      const coveredLines = new Set([2])
+
+      // Act
+      const mutations = await parseAndMutate(code, coveredLines)
+
+      // Assert
+      expect(mutations).toHaveLength(1)
+      expect(mutations[0].replacement).toBe('new List<Id>()')
+    })
+  })
 })
