@@ -6,7 +6,7 @@ import {
   ApexMethod,
   ApexType,
 } from '../../../src/type/ApexMethod.js'
-import { TypeRegistry } from '../../../src/type/TypeRegistry.js'
+import type { TypeRegistry } from '../../../src/type/TypeRegistry.js'
 import { TestUtil } from '../../utils/testUtil.js'
 
 class StubReturnMutator extends BaseReturnMutator {
@@ -22,7 +22,7 @@ class StubReturnMutator extends BaseReturnMutator {
 function createTypeRegistry(
   methodTypeTable: Map<string, ApexMethod>
 ): TypeRegistry {
-  return new TypeRegistry(methodTypeTable, new Map(), new Map(), [])
+  return TestUtil.createTypeRegistry(methodTypeTable)
 }
 
 function createReturnCtxInMethod(

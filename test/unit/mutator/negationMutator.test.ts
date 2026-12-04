@@ -3,13 +3,13 @@ import { TerminalNode } from 'antlr4ts/tree/index.js'
 import { MethodDeclarationContext } from 'apex-parser'
 import { NegationMutator } from '../../../src/mutator/negationMutator.js'
 import { APEX_TYPE, ApexMethod } from '../../../src/type/ApexMethod.js'
-import { TypeRegistry } from '../../../src/type/TypeRegistry.js'
+import type { TypeRegistry } from '../../../src/type/TypeRegistry.js'
 import { TestUtil } from '../../utils/testUtil.js'
 
 function createTypeRegistry(
   methodTypeTable: Map<string, ApexMethod>
 ): TypeRegistry {
-  return new TypeRegistry(methodTypeTable, new Map(), new Map(), [])
+  return TestUtil.createTypeRegistry(methodTypeTable)
 }
 
 function createReturnCtxInMethod(

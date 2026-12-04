@@ -2,13 +2,12 @@ import { ParserRuleContext } from 'antlr4ts'
 import {
   DotExpressionContext,
   MethodCallExpressionContext,
-  MethodDeclarationContext,
   NewExpressionContext,
 } from 'apex-parser'
 import { NonVoidMethodCallMutator } from '../../../src/mutator/nonVoidMethodCallMutator.js'
 import type { TypeMatcher } from '../../../src/service/typeMatcher.js'
 import { APEX_TYPE, ApexType } from '../../../src/type/ApexMethod.js'
-import { TypeRegistry } from '../../../src/type/TypeRegistry.js'
+import type { TypeRegistry } from '../../../src/type/TypeRegistry.js'
 import { TestUtil } from '../../utils/testUtil.js'
 
 function createTypeRegistryWithVars(
@@ -17,8 +16,10 @@ function createTypeRegistryWithVars(
   classFields?: Map<string, string>,
   matchers?: TypeMatcher[]
 ): TypeRegistry {
-  const variableScopes = new Map([[methodName, variables]])
-  return new TypeRegistry(
+  const variableScopes = new Map([
+    [TestUtil.methodScope(methodName), variables],
+  ])
+  return TestUtil.createTypeRegistry(
     new Map(),
     variableScopes,
     classFields ?? new Map(),
@@ -27,15 +28,8 @@ function createTypeRegistryWithVars(
 }
 
 function setEnclosingMethod(ctx: ParserRuleContext, methodName: string): void {
-  const methodCtx = Object.create(MethodDeclarationContext.prototype)
-  methodCtx.children = [
-    { text: 'void' },
-    { text: methodName },
-    { text: '(' },
-    { text: ')' },
-  ]
   Object.defineProperty(ctx, 'parent', {
-    value: methodCtx,
+    value: TestUtil.createEnclosingMethod(methodName),
     writable: true,
     configurable: true,
   })

@@ -2,7 +2,7 @@ import { ParserRuleContext, Token } from 'antlr4ts'
 import { TerminalNode } from 'antlr4ts/tree/index.js'
 import { MethodDeclarationContext, ReturnStatementContext } from 'apex-parser'
 import { BaseListener } from '../../../src/mutator/baseListener.js'
-import { TypeRegistry } from '../../../src/type/TypeRegistry.js'
+import type { TypeRegistry } from '../../../src/type/TypeRegistry.js'
 import { TestUtil } from '../../utils/testUtil.js'
 
 class TestableBaseListener extends BaseListener {
@@ -66,7 +66,7 @@ describe('BaseListener', () => {
 
     it('Given a TypeRegistry, When constructing, Then typeRegistry is set', () => {
       // Arrange
-      const registry = new TypeRegistry(new Map(), new Map(), new Map(), [])
+      const registry = TestUtil.createTypeRegistry(new Map(), new Map())
 
       // Act
       const listener = new TestableBaseListener(registry)
@@ -401,7 +401,7 @@ describe('BaseListener', () => {
 
     it('Given typeRegistry but no enclosing method, When isNonNumericContext, Then returns false', () => {
       // Arrange
-      const registry = new TypeRegistry(new Map(), new Map(), new Map(), [])
+      const registry = TestUtil.createTypeRegistry(new Map(), new Map())
       const listener = new TestableBaseListener(registry)
       const ctx = createBinaryCtx('x', 'y')
       // No parent — getEnclosingMethodName returns null
@@ -417,28 +417,17 @@ describe('BaseListener', () => {
       // Arrange
       const variableScopes = new Map([
         [
-          'testMethod',
+          TestUtil.methodScope('testMethod'),
           new Map([
             ['x', 'integer'],
             ['y', 'integer'],
           ]),
         ],
       ])
-      const registry = new TypeRegistry(
-        new Map(),
-        variableScopes,
-        new Map(),
-        []
-      )
+      const registry = TestUtil.createTypeRegistry(new Map(), variableScopes)
       const listener = new TestableBaseListener(registry)
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       const ctx = createBinaryCtx('x', 'y')
       setParent(ctx as ParserRuleContext, methodCtx)
 
@@ -453,28 +442,17 @@ describe('BaseListener', () => {
       // Arrange — kills || → && mutant: exactly one operand non-numeric on the left side
       const variableScopes = new Map([
         [
-          'testMethod',
+          TestUtil.methodScope('testMethod'),
           new Map([
             ['name', 'string'],
             ['count', 'integer'],
           ]),
         ],
       ])
-      const registry = new TypeRegistry(
-        new Map(),
-        variableScopes,
-        new Map(),
-        []
-      )
+      const registry = TestUtil.createTypeRegistry(new Map(), variableScopes)
       const listener = new TestableBaseListener(registry)
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       const ctx = createBinaryCtx('name', 'count')
       setParent(ctx as ParserRuleContext, methodCtx)
 
@@ -489,28 +467,17 @@ describe('BaseListener', () => {
       // Arrange — kills || → && mutant: exactly one operand non-numeric on the right side
       const variableScopes = new Map([
         [
-          'testMethod',
+          TestUtil.methodScope('testMethod'),
           new Map([
             ['count', 'integer'],
             ['suffix', 'string'],
           ]),
         ],
       ])
-      const registry = new TypeRegistry(
-        new Map(),
-        variableScopes,
-        new Map(),
-        []
-      )
+      const registry = TestUtil.createTypeRegistry(new Map(), variableScopes)
       const listener = new TestableBaseListener(registry)
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       const ctx = createBinaryCtx('count', 'suffix')
       setParent(ctx as ParserRuleContext, methodCtx)
 
