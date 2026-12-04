@@ -130,6 +130,77 @@ describe('Variable declarations', () => {
     )
   })
 
+  describe('Given a multi-declarator or typed local declaration', () => {
+    it.each([
+      {
+        title: 'the second declarator of a final local',
+        code: `public class C {
+  public void m() {
+    final Integer a = 1, b = 2;
+    Integer c = a + b;
+  }
+}`,
+        line: 4,
+        expected: 0,
+      },
+      {
+        title: 'the second declarator of a String local',
+        code: `public class C {
+  static void debug(Object o) {}
+  public void m() {
+    String a = 'x', b = 'y';
+    debug(b);
+  }
+}`,
+        line: 5,
+        expected: 0,
+      },
+      {
+        title: 'a final Integer local',
+        code: `public class C {
+  public void m() {
+    final Integer n = 1;
+    Integer y = n;
+  }
+}`,
+        line: 4,
+        expected: 0,
+      },
+      {
+        title: 'a non-final field shadowed by a final local',
+        code: `public class C {
+  private Integer n = 1;
+  public void m() {
+    final Integer n = 2;
+    Integer y = n;
+  }
+}`,
+        line: 5,
+        expected: 0,
+      },
+      {
+        title: 'two non-final Integer declarators',
+        code: `public class C {
+  public void m() {
+    Integer a = 1, b = 2;
+    Integer c = a + b;
+  }
+}`,
+        line: 4,
+        expected: 8,
+      },
+    ])(
+      'Given $title read on a covered line, When mutating, Then $expected unary mutations are created',
+      async ({ code, line, expected }) => {
+        // Arrange & Act
+        const result = await unaryOn(code, line)
+
+        // Assert
+        expect(result).toHaveLength(expected)
+      }
+    )
+  })
+
   describe('Given a field declaration', () => {
     it('When discovered, Then the statement terminator is not recorded as a field', async () => {
       // Arrange

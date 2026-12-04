@@ -276,6 +276,41 @@ describe('UnaryOperatorInsertionMutator', () => {
     })
   })
 
+  describe('Given a numeric variable and a TypeRegistry', () => {
+    describe('When entering the expression', () => {
+      it.each([
+        { title: 'declared final', isFinalVariable: true, expected: 0 },
+        { title: 'not declared final', isFinalVariable: false, expected: 4 },
+      ])(
+        'Then should create $expected mutations when the variable is $title',
+        ({ isFinalVariable, expected }) => {
+          // Arrange
+          const scope = TestUtil.methodScope('testMethod')
+          const finalNames = isFinalVariable ? ['n'] : []
+          const typeRegistry = TestUtil.createTypeRegistry(
+            new Map(),
+            new Map([[scope, new Map([['n', 'integer']])]]),
+            new Map(),
+            [],
+            {
+              scopes: new Map([[scope, new Set(finalNames)]]),
+              fields: new Set(),
+            }
+          )
+          const sut = new UnaryOperatorInsertionMutator(typeRegistry)
+          const ctx = createPrimaryExpression('n')
+          TestUtil.setParent(ctx, TestUtil.createEnclosingMethod('testMethod'))
+
+          // Act
+          sut.enterPrimaryExpression(ctx)
+
+          // Assert
+          expect(sut._mutations).toHaveLength(expected)
+        }
+      )
+    })
+  })
+
   describe('Given a primary expression with unresolvable type and TypeRegistry', () => {
     describe('When entering the expression', () => {
       it('Then should still create 4 mutations (permissive fallback)', () => {

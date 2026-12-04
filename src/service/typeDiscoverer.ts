@@ -10,6 +10,7 @@ import {
   type ConstructorDeclarationContext,
   type FieldDeclarationContext,
   type FormalParameterContext,
+  type LocalVariableDeclarationContext,
   type MethodDeclarationContext,
   type ModifierContext,
   ParseTreeWalker,
@@ -200,8 +201,13 @@ class TypeDiscoverListener implements ApexParserListener {
     this.closeScope()
   }
 
-  enterLocalVariableDeclaration(ctx: ParserRuleContext): void {
-    this.trackVariableDeclaration(ctx, this.currentScopeVariables)
+  enterLocalVariableDeclaration(ctx: LocalVariableDeclarationContext): void {
+    this.recordDeclarators(
+      ctx.typeRef().text,
+      ctx.variableDeclarators(),
+      this.currentScopeVariables,
+      hasFinal(ctx.modifier()) ? this.currentScopeFinals : undefined
+    )
   }
 
   enterFormalParameter(ctx: FormalParameterContext): void {
@@ -243,21 +249,6 @@ class TypeDiscoverListener implements ApexParserListener {
     const varName = children[children.length - CATCH_VAR_OFFSET].text
     this.currentScopeVariables.set(varName, typeName.toLowerCase())
     this.collectToMatchers(typeName)
-  }
-
-  private trackVariableDeclaration(
-    ctx: ParserRuleContext,
-    target: Map<string, string>
-  ): void {
-    // ANTLR keeps the whole declarator list in ONE child (e.g. `x=5,y=6`), so
-    // every child after the type contributes a name via split-on-equals.
-    const children = ctx.children as ParseTree[]
-    const typeName = children[0].text
-    this.collectToMatchers(typeName)
-    for (let i = 1; i < children.length; i++) {
-      const varName = children[i].text.split('=')[0]
-      target.set(varName, typeName.toLowerCase())
-    }
   }
 
   private recordDeclarators(

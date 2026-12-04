@@ -149,6 +149,89 @@ describe('TypeDiscoverer', () => {
     })
   })
 
+  describe('local declarations', () => {
+    const scope = 'calculate()'
+
+    it('Given a final local, When analyze, Then the declared type is recorded rather than the modifier', async () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public Integer calculate() {
+            final Integer n = 1;
+            return 0;
+          }
+        }
+      `
+      const sut = new TypeDiscoverer()
+
+      // Act
+      const registry = await sut.analyze(code)
+
+      // Assert
+      expect(registry.resolveType(scope, 'n')?.apexType).toBe(APEX_TYPE.INTEGER)
+      expect(registry.resolveType(scope, 'final')).toBeNull()
+    })
+
+    it('Given several declarators, When analyze, Then each one is recorded with the declared type', async () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public Integer calculate() {
+            String a = 'x', b = 'y';
+            return 0;
+          }
+        }
+      `
+      const sut = new TypeDiscoverer()
+
+      // Act
+      const registry = await sut.analyze(code)
+
+      // Assert
+      expect(registry.resolveType(scope, 'a')?.apexType).toBe(APEX_TYPE.STRING)
+      expect(registry.resolveType(scope, 'b')?.apexType).toBe(APEX_TYPE.STRING)
+    })
+  })
+
+  describe('finality', () => {
+    it.each([
+      { title: 'a final local', name: 'n', expected: true },
+      { title: 'a non-final local', name: 'm', expected: false },
+      { title: 'a final parameter', name: 'p', expected: true },
+      { title: 'a non-final parameter', name: 'q', expected: false },
+      { title: 'a final field', name: 'f', expected: true },
+      { title: 'a static final field', name: 'S', expected: true },
+      { title: 'a non-final field', name: 'g', expected: false },
+      { title: 'the first final declarator', name: 'a', expected: true },
+      { title: 'the second final declarator', name: 'b', expected: true },
+    ])(
+      'Given $title, When isFinal, Then returns $expected',
+      async ({ name, expected }) => {
+        // Arrange
+        const code = `
+          public class TestClass {
+            private final Integer f = 1;
+            private static final Integer S = 1;
+            private Integer g = 1;
+            public Integer calculate(final Integer p, Integer q) {
+              final Integer n = 1;
+              Integer m = 1;
+              final Integer a = 1, b = 2;
+              return 0;
+            }
+          }
+        `
+        const sut = await new TypeDiscoverer().analyze(code)
+
+        // Act
+        const result = sut.isFinal('calculate(integer,integer)', name)
+
+        // Assert
+        expect(result).toBe(expected)
+      }
+    )
+  })
+
   describe('variable scopes', () => {
     it('Given local variable, When analyze, Then registry resolves variable type scoped to method', async () => {
       // Arrange
