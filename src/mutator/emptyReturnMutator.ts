@@ -27,11 +27,12 @@ const SKIP_TYPES: ReadonlySet<ApexType> = new Set([
 const SET_PREFIX = 'set<'
 const MAP_PREFIX = 'map<'
 const WHITESPACE = /\s/g
-const NO_SPELLINGS: ReadonlySet<string> = new Set()
+const NO_EMPTY_TOKEN_TEXTS: ReadonlySet<string> = new Set()
 
-// `.text` joins tokens without whitespace or comments, so an empty
-// collection reads as exactly one of these spellings.
-const emptyCollectionSpellings = (typeName: string): ReadonlySet<string> => {
+// Match keys, never emitted source: `.text` joins tokens without whitespace
+// or comments, so `new Set<String>()` reads `newSet<String>()`, and an
+// already-empty collection reads as exactly one of these once case-folded.
+const emptyCollectionTokenTexts = (typeName: string): ReadonlySet<string> => {
   const type = typeName.replace(WHITESPACE, '').toLowerCase()
   const element = listElementOf(type)
   if (element !== null) {
@@ -44,7 +45,7 @@ const emptyCollectionSpellings = (typeName: string): ReadonlySet<string> => {
   }
   return type.startsWith(SET_PREFIX) || type.startsWith(MAP_PREFIX)
     ? new Set([`new${type}()`, `new${type}{}`])
-    : NO_SPELLINGS
+    : NO_EMPTY_TOKEN_TEXTS
 }
 
 export class EmptyReturnMutator extends BaseListener {
@@ -126,9 +127,9 @@ export class EmptyReturnMutator extends BaseListener {
       ['long', expr => expr === '0' || expr === '0L'],
     ])
 
-    const spellings = emptyCollectionSpellings(type)
-    if (spellings.size > 0) {
-      return spellings.has(expressionText.toLowerCase())
+    const emptyTokenTexts = emptyCollectionTokenTexts(type)
+    if (emptyTokenTexts.size > 0) {
+      return emptyTokenTexts.has(expressionText.toLowerCase())
     }
 
     if (expressionText === 'null') {
