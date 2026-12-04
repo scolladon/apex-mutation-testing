@@ -2,6 +2,13 @@
 
 <!-- markdownlint-disable MD024 -->
 
+## [2.1.2](https://github.com/scolladon/apex-mutation-testing/compare/v2.1.1...v2.1.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* aer 1.6.31 triage — empty-return mutants, n/a score, drop aer shims ([#179](https://github.com/scolladon/apex-mutation-testing/issues/179)) ([f572960](https://github.com/scolladon/apex-mutation-testing/commit/f572960187d19c1efcb04a70f7ab586e5d6113c4))
+
 ## [2.1.1](https://github.com/scolladon/apex-mutation-testing/compare/v2.1.0...v2.1.1) (2026-12-01)
 
 
