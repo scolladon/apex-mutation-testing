@@ -105,7 +105,7 @@ describe('statusTuples', () => {
     const result = sut(report)
 
     // Assert
-    expect(result).toHaveLength(57)
+    expect(result).toHaveLength(53)
   })
 
   it('Given files listed in reverse key order, When masking, Then tuples follow the file key order', () => {
