@@ -2,13 +2,12 @@ import { ParserRuleContext } from 'antlr4ts'
 import { MethodDeclarationContext } from 'apex-parser'
 import { FalseReturnMutator } from '../../../src/mutator/falseReturnMutator.js'
 import { APEX_TYPE, ApexMethod } from '../../../src/type/ApexMethod.js'
-import { TypeRegistry } from '../../../src/type/TypeRegistry.js'
 import { TestUtil } from '../../utils/testUtil.js'
 
 function createTypeRegistry(
   methodTypeTable: Map<string, ApexMethod>
 ): TypeRegistry {
-  return new TypeRegistry(methodTypeTable, new Map(), new Map(), [])
+  return TestUtil.createTypeRegistry(methodTypeTable, new Map(), new Map(), [])
 }
 
 function createReturnCtxInMethod(

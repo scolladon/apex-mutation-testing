@@ -10,8 +10,8 @@ import { InlineConstantMutator } from '../../src/mutator/inlineConstantMutator.j
 import { MutationListener } from '../../src/mutator/mutationListener.js'
 import { MutantGenerator } from '../../src/service/mutantGenerator.js'
 import { APEX_TYPE } from '../../src/type/ApexMethod.js'
-import { TypeRegistry } from '../../src/type/TypeRegistry.js'
-import { keyEchoingMessages } from '../utils/testUtil.js'
+import type { TypeRegistry } from '../../src/type/TypeRegistry.js'
+import { keyEchoingMessages, TestUtil } from '../utils/testUtil.js'
 
 describe('InlineConstantMutator Integration', () => {
   let mutantGenerator: MutantGenerator
@@ -159,7 +159,12 @@ describe('InlineConstantMutator Integration', () => {
       )
       const tokens = new CommonTokenStream(lexer)
       // tokens passed directly to mutate below
-      const typeRegistry = new TypeRegistry(new Map(), new Map(), new Map(), [])
+      const typeRegistry = TestUtil.createTypeRegistry(
+        new Map(),
+        new Map(),
+        new Map(),
+        []
+      )
       const inlineConstantMutator = new InlineConstantMutator(typeRegistry)
       const parser = new ApexParser(tokens)
       const tree = parser.compilationUnit()
@@ -316,7 +321,7 @@ describe('InlineConstantMutator Integration', () => {
       )
       const tokens = new CommonTokenStream(lexer)
       // tokens passed directly to mutate below
-      const typeRegistry = new TypeRegistry(
+      const typeRegistry = TestUtil.createTypeRegistry(
         new Map([
           [
             'getVal',
@@ -385,7 +390,7 @@ describe('InlineConstantMutator Integration', () => {
             }
           }
         `
-      const registry = new TypeRegistry(
+      const registry = TestUtil.createTypeRegistry(
         new Map([
           [
             'g',
@@ -422,7 +427,12 @@ describe('InlineConstantMutator Integration', () => {
             }
           }
         `
-      const registry = new TypeRegistry(new Map(), new Map(), new Map(), [])
+      const registry = TestUtil.createTypeRegistry(
+        new Map(),
+        new Map(),
+        new Map(),
+        []
+      )
 
       // Act
       const { mutations, tokens } = mutateNull(classContent, registry)
@@ -452,7 +462,12 @@ describe('InlineConstantMutator Integration', () => {
       )
       const tokens = new CommonTokenStream(lexer)
       // tokens passed directly to mutate below
-      const typeRegistry = new TypeRegistry(new Map(), new Map(), new Map(), [])
+      const typeRegistry = TestUtil.createTypeRegistry(
+        new Map(),
+        new Map(),
+        new Map(),
+        []
+      )
       const inlineConstantMutator = new InlineConstantMutator(typeRegistry)
       const parser = new ApexParser(tokens)
       const tree = parser.compilationUnit()
@@ -491,7 +506,12 @@ describe('InlineConstantMutator Integration', () => {
       )
       const tokens = new CommonTokenStream(lexer)
       // tokens passed directly to mutate below
-      const typeRegistry = new TypeRegistry(new Map(), new Map(), new Map(), [])
+      const typeRegistry = TestUtil.createTypeRegistry(
+        new Map(),
+        new Map(),
+        new Map(),
+        []
+      )
       const inlineConstantMutator = new InlineConstantMutator(typeRegistry)
       const parser = new ApexParser(tokens)
       const tree = parser.compilationUnit()
@@ -530,7 +550,12 @@ describe('InlineConstantMutator Integration', () => {
       )
       const tokens = new CommonTokenStream(lexer)
       // tokens passed directly to mutate below
-      const typeRegistry = new TypeRegistry(new Map(), new Map(), new Map(), [])
+      const typeRegistry = TestUtil.createTypeRegistry(
+        new Map(),
+        new Map(),
+        new Map(),
+        []
+      )
       const inlineConstantMutator = new InlineConstantMutator(typeRegistry)
       const parser = new ApexParser(tokens)
       const tree = parser.compilationUnit()
