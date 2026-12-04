@@ -1,0 +1,148 @@
+import { ParseTreeWalker } from 'apex-parser'
+import { MutationListener } from '../../src/mutator/mutationListener.js'
+import { UnaryOperatorInsertionMutator } from '../../src/mutator/unaryOperatorInsertionMutator.js'
+import { TypeDiscoverer } from '../../src/service/typeDiscoverer.js'
+import { AliasTypeMatcher } from '../../src/service/typeMatcher.js'
+import { CLASS_SCOPE } from '../../src/type/scopeKey.js'
+
+describe('Variable declarations', () => {
+  const unaryOn = async (code: string, coveredLine: number) => {
+    const { typeRegistry, tree } = await new TypeDiscoverer()
+      .withMatcher(new AliasTypeMatcher([]))
+      .analyzeFull(code)
+    const listener = new MutationListener(
+      [new UnaryOperatorInsertionMutator(typeRegistry)],
+      new Set([coveredLine])
+    )
+    ParseTreeWalker.DEFAULT.walk(listener, tree)
+    return listener
+      .getMutations()
+      .filter(m => m.mutationName === 'UnaryOperatorInsertionMutator')
+  }
+
+  describe('Given a final declaration read on a covered line', () => {
+    it.each([
+      {
+        title: 'a final method parameter',
+        code: `public class C {
+  public void m(final Integer n) {
+    Integer y = n;
+  }
+}`,
+        line: 3,
+      },
+      {
+        title: 'a final instance field',
+        code: `public class C {
+  private final Integer n = 1;
+  public void m() {
+    Integer y = n;
+  }
+}`,
+        line: 4,
+      },
+      {
+        title: 'a static final field',
+        code: `public class C {
+  private static final Integer N = 1;
+  public void m() {
+    Integer y = N;
+  }
+}`,
+        line: 4,
+      },
+      {
+        title: 'a final field assigned in a constructor',
+        code: `public class C {
+  private final Integer n;
+  static void debug(Object o) {}
+  C() {
+    n = 1;
+    debug(n);
+  }
+}`,
+        line: 6,
+      },
+      {
+        title: 'a final constructor parameter',
+        code: `public class C {
+  static void debug(Object o) {}
+  C(final Integer p) {
+    debug(p);
+  }
+}`,
+        line: 4,
+      },
+      {
+        title: 'the second declarator of a final field',
+        code: `public class C {
+  private final Integer A = 1, B = 2;
+  public void m() {
+    Integer y = B;
+  }
+}`,
+        line: 4,
+      },
+    ])(
+      'Given $title, When mutating, Then no unary operator is inserted',
+      async ({ code, line }) => {
+        // Arrange & Act
+        const result = await unaryOn(code, line)
+
+        // Assert
+        expect(result).toHaveLength(0)
+      }
+    )
+  })
+
+  describe('Given a non-final declaration read on a covered line', () => {
+    it.each([
+      {
+        title: 'a non-final local shadowing a final field',
+        code: `public class C {
+  private final Integer n = 1;
+  public void m() {
+    Integer n = 2;
+    Integer y = n;
+  }
+}`,
+        line: 5,
+      },
+      {
+        title: 'a non-final constructor parameter',
+        code: `public class C {
+  static void debug(Object o) {}
+  C(Integer p) {
+    debug(p);
+  }
+}`,
+        line: 4,
+      },
+    ])(
+      'Given $title, When mutating, Then the four unary operators are inserted',
+      async ({ code, line }) => {
+        // Arrange & Act
+        const result = await unaryOn(code, line)
+
+        // Assert
+        expect(result).toHaveLength(4)
+      }
+    )
+  })
+
+  describe('Given a field declaration', () => {
+    it('When discovered, Then the statement terminator is not recorded as a field', async () => {
+      // Arrange
+      const code = `public class C {
+  private Integer n = 1;
+}`
+      const sut = await new TypeDiscoverer().analyze(code)
+
+      // Act
+      const result = sut.resolveType(CLASS_SCOPE, ';')
+
+      // Assert
+      expect(result).toBeNull()
+    })
+  })
+})

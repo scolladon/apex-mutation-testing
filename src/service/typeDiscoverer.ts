@@ -5,14 +5,23 @@ import {
   ApexParser,
   ApexParserListener,
   CaseInsensitiveInputStream,
+  type ClassBodyDeclarationContext,
   CommonTokenStream,
   type ConstructorDeclarationContext,
+  type FieldDeclarationContext,
+  type FormalParameterContext,
   type MethodDeclarationContext,
+  type ModifierContext,
   ParseTreeWalker,
+  type VariableDeclaratorsContext,
 } from 'apex-parser'
 import type { ApexMethod } from '../type/ApexMethod.js'
 import { constructorScopeKey, methodScopeKey } from '../type/scopeKey.js'
-import { classifyApexType, TypeRegistry } from '../type/TypeRegistry.js'
+import {
+  classifyApexType,
+  type FinalDeclarations,
+  TypeRegistry,
+} from '../type/TypeRegistry.js'
 import { TypeMatcher } from './typeMatcher.js'
 
 /**
@@ -41,12 +50,18 @@ const delimiterDepthDelta = (ch: string): number => {
   return 0
 }
 
+const hasFinal = (modifiers: ModifierContext[]): boolean =>
+  modifiers.some(m => m.FINAL() !== undefined)
+
 class TypeDiscoverListener implements ApexParserListener {
   private _methodTypeTable: Map<string, ApexMethod> = new Map()
   private _variableScopes: Map<string, Map<string, string>> = new Map()
   private _classFields: Map<string, string> = new Map()
   private currentScopeKey: string | undefined
   private currentScopeVariables: Map<string, string> = new Map()
+  private _finalScopes: Map<string, Set<string>> = new Map()
+  private _finalFields: Set<string> = new Set()
+  private currentScopeFinals: Set<string> = new Set()
 
   constructor(private matchers: TypeMatcher[]) {}
 
@@ -62,9 +77,14 @@ class TypeDiscoverListener implements ApexParserListener {
     return this._classFields
   }
 
+  get finalDeclarations(): FinalDeclarations {
+    return { scopes: this._finalScopes, fields: this._finalFields }
+  }
+
   private openScope(key: string): void {
     this.currentScopeKey = key
     this.currentScopeVariables = new Map()
+    this.currentScopeFinals = new Set()
   }
 
   private closeScope(): void {
@@ -73,8 +93,13 @@ class TypeDiscoverListener implements ApexParserListener {
       this.currentScopeKey as string,
       this.currentScopeVariables
     )
+    this._finalScopes.set(
+      this.currentScopeKey as string,
+      this.currentScopeFinals
+    )
     this.currentScopeKey = undefined
     this.currentScopeVariables = new Map()
+    this.currentScopeFinals = new Set()
   }
 
   enterMethodDeclaration(ctx: MethodDeclarationContext): void {
@@ -179,18 +204,26 @@ class TypeDiscoverListener implements ApexParserListener {
     this.trackVariableDeclaration(ctx, this.currentScopeVariables)
   }
 
-  enterFormalParameter(ctx: ParserRuleContext): void {
-    // A formalParameter always ends with the type and name pair; any leading
-    // annotations or modifiers sit before them.
-    const children = ctx.children as ParseTree[]
-    const typeName = children[children.length - 2].text
-    const paramName = children[children.length - 1].text
-    this.currentScopeVariables.set(paramName, typeName.toLowerCase())
+  enterFormalParameter(ctx: FormalParameterContext): void {
+    const name = ctx.id().text
+    const typeName = ctx.typeRef().text
+    this.currentScopeVariables.set(name, typeName.toLowerCase())
+    if (hasFinal(ctx.modifier())) {
+      this.currentScopeFinals.add(name)
+    }
     this.collectToMatchers(typeName)
   }
 
-  enterFieldDeclaration(ctx: ParserRuleContext): void {
-    this.trackVariableDeclaration(ctx, this._classFields)
+  enterFieldDeclaration(ctx: FieldDeclarationContext): void {
+    // A parsed field always sits in a memberDeclaration under a
+    // classBodyDeclaration, which carries its modifiers.
+    const declaration = ctx.parent?.parent as ClassBodyDeclarationContext
+    this.recordDeclarators(
+      ctx.typeRef().text,
+      ctx.variableDeclarators(),
+      this._classFields,
+      hasFinal(declaration.modifier()) ? this._finalFields : undefined
+    )
   }
 
   enterEnhancedForControl(ctx: ParserRuleContext): void {
@@ -224,6 +257,20 @@ class TypeDiscoverListener implements ApexParserListener {
     for (let i = 1; i < children.length; i++) {
       const varName = children[i].text.split('=')[0]
       target.set(varName, typeName.toLowerCase())
+    }
+  }
+
+  private recordDeclarators(
+    typeName: string,
+    declarators: VariableDeclaratorsContext,
+    target: Map<string, string>,
+    finals: Set<string> | undefined
+  ): void {
+    this.collectToMatchers(typeName)
+    for (const declarator of declarators.variableDeclarator()) {
+      const name = declarator.id().text
+      target.set(name, typeName.toLowerCase())
+      finals?.add(name)
     }
   }
 
@@ -266,6 +313,7 @@ export class TypeDiscoverer {
       listener.methodTypeTable,
       listener.variableScopes,
       listener.classFields,
+      listener.finalDeclarations,
       this.matchers
     )
 

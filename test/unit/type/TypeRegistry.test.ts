@@ -6,10 +6,13 @@ import type { ApexMethod } from '../../../src/type/ApexMethod.js'
 import { APEX_TYPE, ApexType } from '../../../src/type/ApexMethod.js'
 import {
   classifyApexType,
+  type FinalDeclarations,
   isSameType,
   type ResolvedType,
   TypeRegistry,
 } from '../../../src/type/TypeRegistry.js'
+
+const NO_FINALS: FinalDeclarations = { scopes: new Map(), fields: new Set() }
 
 describe('TypeRegistry', () => {
   describe('resolveType without expression', () => {
@@ -30,6 +33,7 @@ describe('TypeRegistry', () => {
         methodTypeTable,
         new Map(),
         new Map(),
+        NO_FINALS,
         []
       )
 
@@ -61,6 +65,7 @@ describe('TypeRegistry', () => {
         methodTypeTable,
         new Map(),
         new Map(),
+        NO_FINALS,
         []
       )
 
@@ -92,6 +97,7 @@ describe('TypeRegistry', () => {
         methodTypeTable,
         new Map(),
         new Map(),
+        NO_FINALS,
         []
       )
 
@@ -105,7 +111,13 @@ describe('TypeRegistry', () => {
 
     it('Given unknown method name, When resolveType, Then returns null', () => {
       // Arrange
-      const registry = new TypeRegistry(new Map(), new Map(), new Map(), [])
+      const registry = new TypeRegistry(
+        new Map(),
+        new Map(),
+        new Map(),
+        NO_FINALS,
+        []
+      )
 
       // Act
       const result = registry.resolveType('unknownMethod')
@@ -136,6 +148,7 @@ describe('TypeRegistry', () => {
         methodTypeTable,
         variableScopes,
         new Map(),
+        NO_FINALS,
         []
       )
 
@@ -170,6 +183,7 @@ describe('TypeRegistry', () => {
         methodTypeTable,
         variableScopes,
         classFields,
+        NO_FINALS,
         []
       )
 
@@ -203,6 +217,7 @@ describe('TypeRegistry', () => {
         methodTypeTable,
         variableScopes,
         new Map(),
+        NO_FINALS,
         []
       )
 
@@ -241,6 +256,7 @@ describe('TypeRegistry', () => {
         methodTypeTable,
         variableScopes,
         new Map(),
+        NO_FINALS,
         [matcher]
       )
 
@@ -279,6 +295,7 @@ describe('TypeRegistry', () => {
         methodTypeTable,
         new Map([['myMethod', new Map()]]),
         classFields,
+        NO_FINALS,
         [matcher]
       )
 
@@ -309,6 +326,7 @@ describe('TypeRegistry', () => {
         ]),
         new Map([['myMethod', new Map()]]),
         new Map(),
+        NO_FINALS,
         []
       )
 
@@ -341,6 +359,7 @@ describe('TypeRegistry', () => {
         ]),
         new Map([['myMethod', new Map([['account', 'Account']])]]),
         new Map(),
+        NO_FINALS,
         [matcher]
       )
 
@@ -376,6 +395,7 @@ describe('TypeRegistry', () => {
         ]),
         new Map([['myMethod', new Map([['account', 'Account']])]]),
         new Map(),
+        NO_FINALS,
         [matcher]
       )
 
@@ -407,6 +427,7 @@ describe('TypeRegistry', () => {
         ]),
         new Map([['myMethod', new Map([['account', 'Account']])]]),
         new Map(),
+        NO_FINALS,
         [matcher]
       )
 
@@ -445,6 +466,7 @@ describe('TypeRegistry', () => {
         methodTypeTable,
         new Map(),
         new Map(),
+        NO_FINALS,
         []
       )
 
@@ -474,6 +496,7 @@ describe('TypeRegistry', () => {
         ]),
         new Map(),
         new Map(),
+        NO_FINALS,
         []
       )
 
@@ -494,6 +517,7 @@ describe('TypeRegistry', () => {
           new Map(),
           new Map([['myMethod', new Map([['n', typeName]])]]),
           new Map(),
+          NO_FINALS,
           []
         )
 
@@ -510,6 +534,7 @@ describe('TypeRegistry', () => {
           new Map(),
           new Map([['myMethod', new Map([['x', typeName]])]]),
           new Map(),
+          NO_FINALS,
           []
         )
 
@@ -520,7 +545,13 @@ describe('TypeRegistry', () => {
 
     it('Given string literal expression, When isNumericOperand, Then returns false', () => {
       // Arrange
-      const registry = new TypeRegistry(new Map(), new Map(), new Map(), [])
+      const registry = new TypeRegistry(
+        new Map(),
+        new Map(),
+        new Map(),
+        NO_FINALS,
+        []
+      )
 
       // Act & Assert
       expect(registry.isNumericOperand('myMethod', "'hello'")).toBe(false)
@@ -532,6 +563,7 @@ describe('TypeRegistry', () => {
         new Map(),
         new Map([['myMethod', new Map()]]),
         new Map(),
+        NO_FINALS,
         []
       )
 
@@ -559,6 +591,7 @@ describe('TypeRegistry', () => {
           ]),
           new Map(),
           new Map(),
+          NO_FINALS,
           []
         )
 
@@ -584,6 +617,7 @@ describe('TypeRegistry', () => {
           ]),
           new Map(),
           new Map(),
+          NO_FINALS,
           []
         )
 
@@ -594,7 +628,13 @@ describe('TypeRegistry', () => {
 
     it('Given unknown method, When isNumericReturn, Then returns false', () => {
       // Arrange
-      const registry = new TypeRegistry(new Map(), new Map(), new Map(), [])
+      const registry = new TypeRegistry(
+        new Map(),
+        new Map(),
+        new Map(),
+        NO_FINALS,
+        []
+      )
 
       // Act & Assert
       expect(registry.isNumericReturn('unknownMethod')).toBe(false)
@@ -623,7 +663,13 @@ describe('TypeRegistry', () => {
         // Arrange — use isNumericOperand: when type resolves to a known non-STRING type it returns a specific value.
         // We drive via resolveType with a variable whose type is the primitive name.
         const variableScopes = new Map([['m', new Map([['x', typeName]])]])
-        const sut = new TypeRegistry(new Map(), variableScopes, new Map(), [])
+        const sut = new TypeRegistry(
+          new Map(),
+          variableScopes,
+          new Map(),
+          NO_FINALS,
+          []
+        )
 
         // Act
         const result = sut.resolveType('m', 'x')
@@ -643,9 +689,13 @@ describe('TypeRegistry', () => {
         collectedTypes: new Set(),
       }
       const variableScopes = new Map([['m', new Map([['x', 'void']])]])
-      const sut = new TypeRegistry(new Map(), variableScopes, new Map(), [
-        greedyMatcher,
-      ])
+      const sut = new TypeRegistry(
+        new Map(),
+        variableScopes,
+        new Map(),
+        NO_FINALS,
+        [greedyMatcher]
+      )
 
       // Act
       const result = sut.resolveType('m', 'x')
@@ -687,9 +737,13 @@ describe('TypeRegistry', () => {
           getFieldType: vi.fn().mockReturnValue(fieldApexType),
         }
         const variableScopes = new Map([['m', new Map([['obj', 'SomeType']])]])
-        const sut = new TypeRegistry(new Map(), variableScopes, new Map(), [
-          matcher,
-        ])
+        const sut = new TypeRegistry(
+          new Map(),
+          variableScopes,
+          new Map(),
+          NO_FINALS,
+          [matcher]
+        )
 
         // Act
         const result = sut.resolveType('m', 'obj.someField')
@@ -715,6 +769,7 @@ describe('TypeRegistry', () => {
         new Map(),
         new Map([['m', new Map()]]),
         new Map(),
+        NO_FINALS,
         [matcher]
       )
 
@@ -768,6 +823,7 @@ describe('TypeRegistry', () => {
           ]),
           variableScopes,
           new Map(),
+          NO_FINALS,
           []
         )
 
@@ -805,6 +861,7 @@ describe('TypeRegistry', () => {
         ]),
         variableScopes,
         new Map(),
+        NO_FINALS,
         [matcher]
       )
 
@@ -842,6 +899,7 @@ describe('TypeRegistry', () => {
         ]),
         variableScopes,
         new Map(),
+        NO_FINALS,
         [matcher]
       )
 
@@ -929,6 +987,100 @@ describe('TypeRegistry', () => {
       ({ a, b, expected }) => {
         // Act
         const result = isSameType(a, b)
+
+        // Assert
+        expect(result).toBe(expected)
+      }
+    )
+  })
+
+  describe('isFinal', () => {
+    const SCOPE = 'm()'
+    const build = (
+      locals: [string, string][],
+      fields: [string, string][],
+      finals: FinalDeclarations
+    ) =>
+      new TypeRegistry(
+        new Map(),
+        new Map([[SCOPE, new Map(locals)]]),
+        new Map(fields),
+        finals,
+        []
+      )
+
+    it.each([
+      {
+        title: 'a final name in the scope',
+        locals: [['n', 'integer']] as [string, string][],
+        fields: [] as [string, string][],
+        finals: {
+          scopes: new Map([[SCOPE, new Set(['n'])]]),
+          fields: new Set<string>(),
+        },
+        scope: SCOPE,
+        name: 'n',
+        expected: true,
+      },
+      {
+        title: 'a non-final scope variable shadowing a final field',
+        locals: [['n', 'integer']] as [string, string][],
+        fields: [['n', 'integer']] as [string, string][],
+        finals: { scopes: new Map(), fields: new Set(['n']) },
+        scope: SCOPE,
+        name: 'n',
+        expected: false,
+      },
+      {
+        title: 'a final field with no scope entry',
+        locals: [] as [string, string][],
+        fields: [['n', 'integer']] as [string, string][],
+        finals: { scopes: new Map(), fields: new Set(['n']) },
+        scope: SCOPE,
+        name: 'n',
+        expected: true,
+      },
+      {
+        title: 'a final local shadowing a non-final field',
+        locals: [['n', 'integer']] as [string, string][],
+        fields: [['n', 'integer']] as [string, string][],
+        finals: {
+          scopes: new Map([[SCOPE, new Set(['n'])]]),
+          fields: new Set<string>(),
+        },
+        scope: SCOPE,
+        name: 'n',
+        expected: true,
+      },
+      {
+        title: 'an unknown name',
+        locals: [['n', 'integer']] as [string, string][],
+        fields: [] as [string, string][],
+        finals: {
+          scopes: new Map([[SCOPE, new Set(['n'])]]),
+          fields: new Set(['n']),
+        },
+        scope: SCOPE,
+        name: 'other',
+        expected: false,
+      },
+      {
+        title: 'an unknown scope key and a final field',
+        locals: [] as [string, string][],
+        fields: [['n', 'integer']] as [string, string][],
+        finals: { scopes: new Map(), fields: new Set(['n']) },
+        scope: 'unknown()',
+        name: 'n',
+        expected: true,
+      },
+    ])(
+      'Given $title, When isFinal, Then returns $expected',
+      ({ locals, fields, finals, scope, name, expected }) => {
+        // Arrange
+        const sut = build(locals, fields, finals)
+
+        // Act
+        const result = sut.isFinal(scope, name)
 
         // Assert
         expect(result).toBe(expected)

@@ -24,7 +24,10 @@ import type { ApexMethod } from '../../src/type/ApexMethod.js'
 import { TokenRange } from '../../src/type/ApexMutation.js'
 import { methodScopeKey } from '../../src/type/scopeKey.js'
 import type { TestClassResolutions } from '../../src/type/TestClassResolution.js'
-import { TypeRegistry } from '../../src/type/TypeRegistry.js'
+import {
+  type FinalDeclarations,
+  TypeRegistry,
+} from '../../src/type/TypeRegistry.js'
 
 export type UiRecorder = {
   spinner: Spinner
@@ -366,12 +369,14 @@ export const TestUtil = {
     methodTypeTable: Map<string, ApexMethod> = new Map(),
     variableScopes: Map<string, Map<string, string>> = new Map(),
     classFields: Map<string, string> = new Map(),
-    matchers: TypeMatcher[] = []
+    matchers: TypeMatcher[] = [],
+    finals: FinalDeclarations = { scopes: new Map(), fields: new Set() }
   ): TypeRegistry {
     return new TypeRegistry(
       methodTypeTable,
       variableScopes,
       classFields,
+      finals,
       matchers
     )
   },

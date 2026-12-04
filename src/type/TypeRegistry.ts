@@ -110,13 +110,26 @@ const NUMERIC_TYPES: ReadonlySet<ApexType> = new Set([
   APEX_TYPE.DECIMAL,
 ])
 
+export interface FinalDeclarations {
+  readonly scopes: ReadonlyMap<string, ReadonlySet<string>>
+  readonly fields: ReadonlySet<string>
+}
+
 export class TypeRegistry {
   constructor(
     private methodTypeTable: Map<string, ApexMethod>,
     private variableScopes: Map<string, Map<string, string>>,
     private classFields: Map<string, string>,
+    private finals: FinalDeclarations,
     private matchers: TypeMatcher[]
   ) {}
+
+  isFinal(scope: string, name: string): boolean {
+    if (this.variableScopes.get(scope)?.has(name)) {
+      return this.finals.scopes.get(scope)?.has(name) ?? false
+    }
+    return this.finals.fields.has(name)
+  }
 
   isNumericOperand(methodName: string, expression: string): boolean {
     if (expression.includes("'")) return false
