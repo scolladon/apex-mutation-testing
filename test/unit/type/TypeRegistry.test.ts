@@ -6,6 +6,8 @@ import type { ApexMethod } from '../../../src/type/ApexMethod.js'
 import { APEX_TYPE, ApexType } from '../../../src/type/ApexMethod.js'
 import {
   classifyApexType,
+  isSameType,
+  type ResolvedType,
   TypeRegistry,
 } from '../../../src/type/TypeRegistry.js'
 
@@ -865,5 +867,72 @@ describe('TypeRegistry', () => {
       // Assert
       expect(result).toBe(APEX_TYPE.OBJECT)
     })
+  })
+
+  describe('isSameType', () => {
+    const resolved = (apexType: ApexType, typeName: string): ResolvedType => ({
+      apexType,
+      typeName,
+    })
+
+    it.each([
+      {
+        title: 'coarse types with different spellings',
+        a: resolved(APEX_TYPE.INTEGER, 'Integer'),
+        b: resolved(APEX_TYPE.INTEGER, 'integer'),
+        expected: true,
+      },
+      {
+        title: 'lists of different element types',
+        a: resolved(APEX_TYPE.LIST, 'List<Id>'),
+        b: resolved(APEX_TYPE.LIST, 'list<account>'),
+        expected: false,
+      },
+      {
+        title: 'lists of the same element type in another letter case',
+        a: resolved(APEX_TYPE.LIST, 'List<Account>'),
+        b: resolved(APEX_TYPE.LIST, 'LIST<ACCOUNT>'),
+        expected: true,
+      },
+      {
+        title: 'a list and an array of the same element type',
+        a: resolved(APEX_TYPE.LIST, 'List<Account>'),
+        b: resolved(APEX_TYPE.LIST, 'account[]'),
+        expected: true,
+      },
+      {
+        title: 'maps of different value types',
+        a: resolved(APEX_TYPE.MAP, 'Map<Id,Account>'),
+        b: resolved(APEX_TYPE.MAP, 'map<id,contact>'),
+        expected: false,
+      },
+      {
+        title: 'distinct object types',
+        a: resolved(APEX_TYPE.OBJECT, 'Account'),
+        b: resolved(APEX_TYPE.OBJECT, 'contact'),
+        expected: false,
+      },
+      {
+        title: 'distinct unresolved types',
+        a: resolved(APEX_TYPE.VOID, 'void'),
+        b: resolved(APEX_TYPE.VOID, 'qux'),
+        expected: false,
+      },
+      {
+        title: 'different coarse types',
+        a: resolved(APEX_TYPE.INTEGER, 'Integer'),
+        b: resolved(APEX_TYPE.LONG, 'Integer'),
+        expected: false,
+      },
+    ])(
+      'Given $title, When compared, Then returns $expected',
+      ({ a, b, expected }) => {
+        // Act
+        const result = isSameType(a, b)
+
+        // Assert
+        expect(result).toBe(expected)
+      }
+    )
   })
 })

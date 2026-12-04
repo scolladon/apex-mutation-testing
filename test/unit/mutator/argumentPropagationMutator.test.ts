@@ -920,7 +920,7 @@ describe('ArgumentPropagationMutator', () => {
   })
 
   describe('Given a float literal argument with a dot matching Double return type', () => {
-    it('Then should create mutation (exercises numeric-with-dot branch of resolveExpressionApexType)', () => {
+    it('Then should create mutation (exercises numeric-with-dot branch of resolveExpressionType)', () => {
       // Arrange — '3.14' starts with digit and contains '.', so resolves to DOUBLE
       const typeTable = new Map<string, ApexMethod>()
       typeTable.set('process', {
@@ -951,7 +951,7 @@ describe('ArgumentPropagationMutator', () => {
   })
 
   describe('Given a Long literal argument matching Long return type', () => {
-    it('Then should create mutation (exercises numeric-with-L branch of resolveExpressionApexType)', () => {
+    it('Then should create mutation (exercises numeric-with-L branch of resolveExpressionType)', () => {
       // Arrange — '10L' starts with digit and ends with L, so resolves to LONG
       const typeTable = new Map<string, ApexMethod>()
       typeTable.set('process', {
@@ -982,7 +982,7 @@ describe('ArgumentPropagationMutator', () => {
   })
 
   describe('Given a dot expression with boolean false argument matching Boolean return type', () => {
-    it('Then should create mutation (kills || → && mutant in resolveExpressionApexType for dot path)', () => {
+    it('Then should create mutation (kills || → && mutant in resolveExpressionType for dot path)', () => {
       // Arrange — exercises the 'false' → BOOLEAN branch for the dot expression path
       const typeTable = new Map<string, ApexMethod>()
       typeTable.set('transform', {

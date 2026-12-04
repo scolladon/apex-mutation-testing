@@ -1,11 +1,14 @@
 import { ParserRuleContext } from 'antlr4ts'
 import { DotExpressionContext, MethodCallExpressionContext } from 'apex-parser'
-import type { ApexType } from '../type/ApexMethod.js'
-import { TypeRegistry } from '../type/TypeRegistry.js'
+import {
+  isSameType,
+  type ResolvedType,
+  TypeRegistry,
+} from '../type/TypeRegistry.js'
 import {
   extractArguments,
   resolveDotMethodCall,
-  resolveExpressionApexType,
+  resolveExpressionType,
   sourceText,
 } from './astUtils.js'
 import { BaseListener } from './baseListener.js'
@@ -53,7 +56,7 @@ export class ArgumentPropagationMutator extends BaseListener {
     this.createMutationsForMatchingArgs(
       ctx,
       args,
-      methodReturnType.apexType,
+      methodReturnType,
       enclosingMethod
     )
   }
@@ -77,7 +80,7 @@ export class ArgumentPropagationMutator extends BaseListener {
     this.createMutationsForMatchingArgs(
       ctx,
       args,
-      info.returnType.apexType,
+      info.returnType,
       info.enclosingMethod
     )
   }
@@ -85,16 +88,16 @@ export class ArgumentPropagationMutator extends BaseListener {
   private createMutationsForMatchingArgs(
     ctx: ParserRuleContext,
     args: ParserRuleContext[],
-    returnType: ApexType,
+    returnType: ResolvedType,
     enclosingMethod: string
   ): void {
     for (const arg of args) {
-      const argType = resolveExpressionApexType(
+      const argType = resolveExpressionType(
         arg.text,
         enclosingMethod,
         this.typeRegistry!
       )
-      if (argType === returnType) {
+      if (argType && isSameType(argType, returnType)) {
         this.createMutationFromParserRuleContext(ctx, sourceText(arg))
       }
     }

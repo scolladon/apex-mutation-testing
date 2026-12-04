@@ -8,6 +8,33 @@ export interface ResolvedType {
   elementType?: string
 }
 
+const COARSE_TYPES: ReadonlySet<ApexType> = new Set([
+  APEX_TYPE.BOOLEAN,
+  APEX_TYPE.INTEGER,
+  APEX_TYPE.LONG,
+  APEX_TYPE.DOUBLE,
+  APEX_TYPE.DECIMAL,
+  APEX_TYPE.STRING,
+  APEX_TYPE.ID,
+  APEX_TYPE.BLOB,
+  APEX_TYPE.DATE,
+  APEX_TYPE.DATETIME,
+  APEX_TYPE.TIME,
+])
+const ARRAY_SUFFIX = '[]'
+
+const canonicalTypeName = (typeName: string): string => {
+  const lower = typeName.toLowerCase()
+  return lower.endsWith(ARRAY_SUFFIX)
+    ? `list<${lower.slice(0, -ARRAY_SUFFIX.length)}>`
+    : lower
+}
+
+export const isSameType = (a: ResolvedType, b: ResolvedType): boolean =>
+  a.apexType === b.apexType &&
+  (COARSE_TYPES.has(a.apexType) ||
+    canonicalTypeName(a.typeName) === canonicalTypeName(b.typeName))
+
 const PRIMITIVE_TYPE_MAP: ReadonlyMap<string, ApexType> = new Map([
   ['void', APEX_TYPE.VOID],
   ['boolean', APEX_TYPE.BOOLEAN],

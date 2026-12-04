@@ -13,7 +13,7 @@ import {
   extractArguments,
   getEnclosingMethodName,
   resolveDotMethodCall,
-  resolveExpressionApexType,
+  resolveExpressionType,
   sourceText,
 } from '../../../src/mutator/astUtils.js'
 import { APEX_TYPE, type ApexMethod } from '../../../src/type/ApexMethod.js'
@@ -510,16 +510,16 @@ describe('astUtils', () => {
     })
   })
 
-  describe('resolveExpressionApexType', () => {
+  describe('resolveExpressionType', () => {
     it('Given an integer literal, When called, Then returns INTEGER', () => {
       // Arrange
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType('42', 'testMethod', typeRegistry)
+      const result = resolveExpressionType('42', 'testMethod', typeRegistry)
 
       // Assert
-      expect(result).toBe(APEX_TYPE.INTEGER)
+      expect(result?.apexType).toBe(APEX_TYPE.INTEGER)
     })
 
     it('Given a long literal with uppercase suffix, When called, Then returns LONG', () => {
@@ -527,10 +527,10 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType('5L', 'testMethod', typeRegistry)
+      const result = resolveExpressionType('5L', 'testMethod', typeRegistry)
 
       // Assert
-      expect(result).toBe(APEX_TYPE.LONG)
+      expect(result?.apexType).toBe(APEX_TYPE.LONG)
     })
 
     it('Given a long literal with lowercase suffix, When called, Then returns LONG', () => {
@@ -538,10 +538,10 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType('5l', 'testMethod', typeRegistry)
+      const result = resolveExpressionType('5l', 'testMethod', typeRegistry)
 
       // Assert
-      expect(result).toBe(APEX_TYPE.LONG)
+      expect(result?.apexType).toBe(APEX_TYPE.LONG)
     })
 
     it('Given a decimal numeric literal, When called, Then returns DOUBLE', () => {
@@ -549,10 +549,10 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const sut = resolveExpressionApexType('3.14', 'testMethod', typeRegistry)
+      const sut = resolveExpressionType('3.14', 'testMethod', typeRegistry)
 
       // Assert
-      expect(sut).toBe(APEX_TYPE.DOUBLE)
+      expect(sut?.apexType).toBe(APEX_TYPE.DOUBLE)
     })
 
     it('Given a numeric literal with trailing zero decimal, When called, Then returns DOUBLE', () => {
@@ -560,10 +560,10 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const sut = resolveExpressionApexType('5.0', 'testMethod', typeRegistry)
+      const sut = resolveExpressionType('5.0', 'testMethod', typeRegistry)
 
       // Assert
-      expect(sut).toBe(APEX_TYPE.DOUBLE)
+      expect(sut?.apexType).toBe(APEX_TYPE.DOUBLE)
     })
 
     it('Given a string literal, When called, Then returns STRING', () => {
@@ -571,14 +571,14 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType(
+      const result = resolveExpressionType(
         "'hello'",
         'testMethod',
         typeRegistry
       )
 
       // Assert
-      expect(result).toBe(APEX_TYPE.STRING)
+      expect(result?.apexType).toBe(APEX_TYPE.STRING)
     })
 
     it('Given true, When called, Then returns BOOLEAN', () => {
@@ -586,14 +586,10 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType(
-        'true',
-        'testMethod',
-        typeRegistry
-      )
+      const result = resolveExpressionType('true', 'testMethod', typeRegistry)
 
       // Assert
-      expect(result).toBe(APEX_TYPE.BOOLEAN)
+      expect(result?.apexType).toBe(APEX_TYPE.BOOLEAN)
     })
 
     it('Given false, When called, Then returns BOOLEAN', () => {
@@ -601,14 +597,10 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType(
-        'false',
-        'testMethod',
-        typeRegistry
-      )
+      const result = resolveExpressionType('false', 'testMethod', typeRegistry)
 
       // Assert
-      expect(result).toBe(APEX_TYPE.BOOLEAN)
+      expect(result?.apexType).toBe(APEX_TYPE.BOOLEAN)
     })
 
     it('Given FALSE (case insensitive), When called, Then returns BOOLEAN', () => {
@@ -616,14 +608,10 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType(
-        'FALSE',
-        'testMethod',
-        typeRegistry
-      )
+      const result = resolveExpressionType('FALSE', 'testMethod', typeRegistry)
 
       // Assert
-      expect(result).toBe(APEX_TYPE.BOOLEAN)
+      expect(result?.apexType).toBe(APEX_TYPE.BOOLEAN)
     })
 
     it('Given a variable known to typeRegistry, When called, Then returns its type', () => {
@@ -637,14 +625,10 @@ describe('astUtils', () => {
       )
 
       // Act
-      const result = resolveExpressionApexType(
-        'input',
-        'testMethod',
-        typeRegistry
-      )
+      const result = resolveExpressionType('input', 'testMethod', typeRegistry)
 
       // Assert
-      expect(result).toBe(APEX_TYPE.STRING)
+      expect(result?.apexType).toBe(APEX_TYPE.STRING)
     })
 
     it('Given an unknown variable, When called, Then returns null', () => {
@@ -652,7 +636,7 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType(
+      const result = resolveExpressionType(
         'unknown',
         'testMethod',
         typeRegistry
@@ -667,11 +651,7 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType(
-        'a1b',
-        'testMethod',
-        typeRegistry
-      )
+      const result = resolveExpressionType('a1b', 'testMethod', typeRegistry)
 
       // Assert
       expect(result).toBeNull()
@@ -682,14 +662,10 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType(
-        '12L34',
-        'testMethod',
-        typeRegistry
-      )
+      const result = resolveExpressionType('12L34', 'testMethod', typeRegistry)
 
       // Assert
-      expect(result).toBe(APEX_TYPE.INTEGER)
+      expect(result?.apexType).toBe(APEX_TYPE.INTEGER)
     })
 
     it("Given text starting with quote but not ending with one ('hello), When called, Then returns STRING", () => {
@@ -698,14 +674,10 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType(
-        "'hello",
-        'testMethod',
-        typeRegistry
-      )
+      const result = resolveExpressionType("'hello", 'testMethod', typeRegistry)
 
       // Assert
-      expect(result).toBe(APEX_TYPE.STRING)
+      expect(result?.apexType).toBe(APEX_TYPE.STRING)
     })
 
     it('Given text that starts with a digit and is neither long nor double, When called, Then returns INTEGER not null', () => {
@@ -715,10 +687,10 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType('42', 'testMethod', typeRegistry)
+      const result = resolveExpressionType('42', 'testMethod', typeRegistry)
 
       // Assert — must return INTEGER, not null
-      expect(result).toBe(APEX_TYPE.INTEGER)
+      expect(result?.apexType).toBe(APEX_TYPE.INTEGER)
       expect(result).not.toBeNull()
     })
 
@@ -728,11 +700,11 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType('5L', 'testMethod', typeRegistry)
+      const result = resolveExpressionType('5L', 'testMethod', typeRegistry)
 
       // Assert — must return LONG, not INTEGER
-      expect(result).toBe(APEX_TYPE.LONG)
-      expect(result).not.toBe(APEX_TYPE.INTEGER)
+      expect(result?.apexType).toBe(APEX_TYPE.LONG)
+      expect(result?.apexType).not.toBe(APEX_TYPE.INTEGER)
     })
 
     it('Given true string, When called, Then returns BOOLEAN not null (kills lower === true || false → false ConditionalExpression)', () => {
@@ -741,15 +713,33 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType(
-        'true',
-        'testMethod',
-        typeRegistry
-      )
+      const result = resolveExpressionType('true', 'testMethod', typeRegistry)
 
       // Assert — must return BOOLEAN, not null
-      expect(result).toBe(APEX_TYPE.BOOLEAN)
+      expect(result?.apexType).toBe(APEX_TYPE.BOOLEAN)
       expect(result).not.toBeNull()
+    })
+
+    it('Given a literal and a variable, When called, Then returns the full resolved type', () => {
+      // Arrange
+      const variableScopes = new Map([
+        [TestUtil.methodScope('testMethod'), new Map([['ids', 'list<id>']])],
+      ])
+      const typeRegistry = TestUtil.createTypeRegistry(
+        new Map(),
+        variableScopes
+      )
+
+      // Act
+      const literal = resolveExpressionType('42', 'testMethod', typeRegistry)
+      const variable = resolveExpressionType('ids', 'testMethod', typeRegistry)
+
+      // Assert
+      expect(literal).toEqual({
+        apexType: APEX_TYPE.INTEGER,
+        typeName: 'Integer',
+      })
+      expect(variable?.typeName).toBe('list<id>')
     })
   })
 

@@ -6,9 +6,29 @@ import {
   ExpressionListContext,
   MethodDeclarationContext,
 } from 'apex-parser'
-import type { ApexType } from '../type/ApexMethod.js'
 import { APEX_TYPE } from '../type/ApexMethod.js'
 import type { ResolvedType, TypeRegistry } from '../type/TypeRegistry.js'
+
+const INTEGER_LITERAL: ResolvedType = {
+  apexType: APEX_TYPE.INTEGER,
+  typeName: 'Integer',
+}
+const LONG_LITERAL: ResolvedType = {
+  apexType: APEX_TYPE.LONG,
+  typeName: 'Long',
+}
+const DOUBLE_LITERAL: ResolvedType = {
+  apexType: APEX_TYPE.DOUBLE,
+  typeName: 'Double',
+}
+const STRING_LITERAL: ResolvedType = {
+  apexType: APEX_TYPE.STRING,
+  typeName: 'String',
+}
+const BOOLEAN_LITERAL: ResolvedType = {
+  apexType: APEX_TYPE.BOOLEAN,
+  typeName: 'Boolean',
+}
 
 interface DotMethodCallInfo {
   dotMethodCall: DotMethodCallContext
@@ -94,22 +114,21 @@ export function extractArguments(
   return []
 }
 
-export function resolveExpressionApexType(
+export function resolveExpressionType(
   text: string,
-  enclosingMethod: string,
+  scope: string,
   typeRegistry: TypeRegistry
-): ApexType | null {
+): ResolvedType | null {
   if (/^\d/.test(text)) {
-    if (/L$/i.test(text)) return APEX_TYPE.LONG
-    if (text.includes('.')) return APEX_TYPE.DOUBLE
-    return APEX_TYPE.INTEGER
+    if (/L$/i.test(text)) return LONG_LITERAL
+    if (text.includes('.')) return DOUBLE_LITERAL
+    return INTEGER_LITERAL
   }
-  if (text.startsWith("'")) return APEX_TYPE.STRING
+  if (text.startsWith("'")) return STRING_LITERAL
   const lower = text.toLowerCase()
-  if (lower === 'true' || lower === 'false') return APEX_TYPE.BOOLEAN
+  if (lower === 'true' || lower === 'false') return BOOLEAN_LITERAL
 
-  const resolved = typeRegistry.resolveType(enclosingMethod, text)
-  return resolved?.apexType ?? null
+  return typeRegistry.resolveType(scope, text)
 }
 
 // ParserRuleContext.text joins token texts and drops the hidden channel, so
