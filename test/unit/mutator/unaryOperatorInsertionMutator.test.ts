@@ -1,9 +1,12 @@
 import { ParserRuleContext } from 'antlr4ts'
 import {
   ArrayExpressionContext,
+  AssignExpressionContext,
   DotExpressionContext,
   IdPrimaryContext,
   LiteralPrimaryContext,
+  PostOpExpressionContext,
+  PreOpExpressionContext,
   ReturnStatementContext,
 } from 'apex-parser'
 import { UnaryOperatorInsertionMutator } from '../../../src/mutator/unaryOperatorInsertionMutator.js'
@@ -420,6 +423,107 @@ describe('UnaryOperatorInsertionMutator', () => {
           'i--',
           '--i',
         ])
+      })
+    })
+  })
+
+  describe('Given a primary expression that is the target of an AssignExpression', () => {
+    describe('When entering the expression', () => {
+      it('Then should not create any mutations (n++ = 1 is invalid)', () => {
+        // Arrange
+        const other = createPrimaryExpression('other')
+        const ctx = createPrimaryExpression('n')
+        const assignCtx = Object.create(AssignExpressionContext.prototype)
+        assignCtx.expression = (index: number) => (index === 0 ? ctx : other)
+        TestUtil.setParent(ctx, assignCtx)
+
+        // Act
+        sut.enterPrimaryExpression(ctx)
+
+        // Assert
+        expect(sut._mutations).toHaveLength(0)
+      })
+    })
+  })
+
+  describe('Given a primary expression that is the value of an AssignExpression', () => {
+    describe('When entering the expression', () => {
+      it('Then should create 4 mutations (the right-hand side is readable)', () => {
+        // Arrange
+        const target = createPrimaryExpression('n')
+        const ctx = createPrimaryExpression('m')
+        const assignCtx = Object.create(AssignExpressionContext.prototype)
+        assignCtx.expression = (index: number) => (index === 0 ? target : ctx)
+        TestUtil.setParent(ctx, assignCtx)
+
+        // Act
+        sut.enterPrimaryExpression(ctx)
+
+        // Assert
+        expect(sut._mutations).toHaveLength(4)
+      })
+    })
+  })
+
+  describe('Given a primary expression that is the operand of a PostOpExpression', () => {
+    describe('When entering the expression', () => {
+      it('Then should not create any mutations (n++++ is invalid)', () => {
+        // Arrange
+        const ctx = createPrimaryExpression('n')
+        const postOpCtx = Object.create(PostOpExpressionContext.prototype)
+        TestUtil.setParent(ctx, postOpCtx)
+
+        // Act
+        sut.enterPrimaryExpression(ctx)
+
+        // Assert
+        expect(sut._mutations).toHaveLength(0)
+      })
+    })
+  })
+
+  describe.each([
+    ['INC', { INC: () => ({}), DEC: () => undefined }],
+    ['DEC', { INC: () => undefined, DEC: () => ({}) }],
+  ])(
+    'Given a primary expression that is the operand of a PreOp %s',
+    (_name, stubs) => {
+      describe('When entering the expression', () => {
+        it('Then should not create any mutations (++n++ is invalid)', () => {
+          // Arrange
+          const ctx = createPrimaryExpression('n')
+          const preOpCtx = Object.assign(
+            Object.create(PreOpExpressionContext.prototype),
+            stubs
+          )
+          TestUtil.setParent(ctx, preOpCtx)
+
+          // Act
+          sut.enterPrimaryExpression(ctx)
+
+          // Assert
+          expect(sut._mutations).toHaveLength(0)
+        })
+      })
+    }
+  )
+
+  describe('Given a primary expression that is the operand of a unary minus', () => {
+    describe('When entering the expression', () => {
+      it('Then should create 4 mutations (-p++ is valid)', () => {
+        // Arrange
+        const ctx = createPrimaryExpression('p')
+        const preOpCtx = Object.assign(
+          Object.create(PreOpExpressionContext.prototype),
+          { INC: () => undefined, DEC: () => undefined }
+        )
+        TestUtil.setParent(ctx, preOpCtx)
+
+        // Act
+        sut.enterPrimaryExpression(ctx)
+
+        // Assert
+        expect(sut._mutations).toHaveLength(4)
       })
     })
   })

@@ -332,4 +332,164 @@ describe('UnaryOperatorInsertionMutator Integration', () => {
       )
     })
   })
+
+  describe('Given a covered plain assignment to a numeric local', () => {
+    it('Then should not generate unary operators on the assignment target', async () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public void test(Integer p) {
+            Integer n = 0;
+            Integer m = 1;
+            n = 1;
+          }
+        }
+      `
+      const typeRegistry = await buildTypeRegistry(code)
+
+      // Act
+      const mutations = parseAndMutate(code, new Set([6]), typeRegistry)
+
+      // Assert
+      const uoiMutations = mutations.filter(
+        m => m.mutationName === 'UnaryOperatorInsertionMutator'
+      )
+      expect(uoiMutations).toHaveLength(0)
+    })
+  })
+
+  describe('Given a covered compound assignment to a numeric local', () => {
+    it('Then should not generate unary operators on the compound assignment target', async () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public void test(Integer p) {
+            Integer n = 0;
+            Integer m = 1;
+            n += 2;
+          }
+        }
+      `
+      const typeRegistry = await buildTypeRegistry(code)
+
+      // Act
+      const mutations = parseAndMutate(code, new Set([6]), typeRegistry)
+
+      // Assert
+      const uoiMutations = mutations.filter(
+        m => m.mutationName === 'UnaryOperatorInsertionMutator'
+      )
+      expect(uoiMutations).toHaveLength(0)
+    })
+  })
+
+  describe('Given a covered post-increment of a numeric local', () => {
+    it('Then should not generate unary operators on the incremented operand', async () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public void test(Integer p) {
+            Integer n = 0;
+            Integer m = 1;
+            n++;
+          }
+        }
+      `
+      const typeRegistry = await buildTypeRegistry(code)
+
+      // Act
+      const mutations = parseAndMutate(code, new Set([6]), typeRegistry)
+
+      // Assert
+      const uoiMutations = mutations.filter(
+        m => m.mutationName === 'UnaryOperatorInsertionMutator'
+      )
+      expect(uoiMutations).toHaveLength(0)
+    })
+  })
+
+  describe('Given a covered pre-decrement of a numeric local', () => {
+    it('Then should not generate unary operators on the decremented operand', async () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public void test(Integer p) {
+            Integer n = 0;
+            Integer m = 1;
+            --n;
+          }
+        }
+      `
+      const typeRegistry = await buildTypeRegistry(code)
+
+      // Act
+      const mutations = parseAndMutate(code, new Set([6]), typeRegistry)
+
+      // Assert
+      const uoiMutations = mutations.filter(
+        m => m.mutationName === 'UnaryOperatorInsertionMutator'
+      )
+      expect(uoiMutations).toHaveLength(0)
+    })
+  })
+
+  describe('Given a covered unary minus on a numeric parameter', () => {
+    it('Then should keep generating the 4 unary operators on the negated operand', async () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public void test(Integer p) {
+            Integer n = 0;
+            Integer m = 1;
+            Integer y = -p;
+          }
+        }
+      `
+      const typeRegistry = await buildTypeRegistry(code)
+
+      // Act
+      const mutations = parseAndMutate(code, new Set([6]), typeRegistry)
+
+      // Assert
+      const uoiMutations = mutations.filter(
+        m => m.mutationName === 'UnaryOperatorInsertionMutator'
+      )
+      expect(uoiMutations.map(m => m.replacement)).toEqual([
+        'p++',
+        '++p',
+        'p--',
+        '--p',
+      ])
+    })
+  })
+
+  describe('Given a covered assignment whose right-hand side is a numeric local', () => {
+    it('Then should generate the 4 unary operators on the right-hand side only', async () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public void test(Integer p) {
+            Integer n = 0;
+            Integer m = 1;
+            n = m;
+          }
+        }
+      `
+      const typeRegistry = await buildTypeRegistry(code)
+
+      // Act
+      const mutations = parseAndMutate(code, new Set([6]), typeRegistry)
+
+      // Assert
+      const uoiMutations = mutations.filter(
+        m => m.mutationName === 'UnaryOperatorInsertionMutator'
+      )
+      expect(uoiMutations.map(m => m.replacement)).toEqual([
+        'm++',
+        '++m',
+        'm--',
+        '--m',
+      ])
+    })
+  })
 })
