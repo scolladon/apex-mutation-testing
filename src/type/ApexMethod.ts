@@ -35,6 +35,13 @@ export function listElementOf(typeName: string): string | null {
   return null
 }
 
+function emptyInstanceOf(typeName: string): string {
+  if (typeName.endsWith(ARRAY_SUFFIX)) {
+    return `new List<${listElementOf(typeName)}>()`
+  }
+  return `new ${typeName}()`
+}
+
 export function getDefaultValueForApexType(
   apexType: ApexType,
   typeName?: string
@@ -58,7 +65,7 @@ export function getDefaultValueForApexType(
     case APEX_TYPE.SET:
     case APEX_TYPE.MAP:
     case APEX_TYPE.SOBJECT:
-      return typeName ? `new ${typeName}()` : null
+      return typeName ? emptyInstanceOf(typeName) : null
     default:
       return null
   }

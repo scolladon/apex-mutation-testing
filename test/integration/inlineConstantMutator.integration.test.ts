@@ -356,6 +356,86 @@ describe('InlineConstantMutator Integration', () => {
     })
   })
 
+  describe('when mutating null literal of an array type', () => {
+    const mutateNull = (classContent: string, registry: TypeRegistry) => {
+      const lexer = new ApexLexer(
+        new CaseInsensitiveInputStream('other', classContent)
+      )
+      const tokens = new CommonTokenStream(lexer)
+      const listener = new MutationListener(
+        [new InlineConstantMutator(registry)],
+        new Set([4])
+      )
+      ParseTreeWalker.DEFAULT.walk(
+        listener,
+        new ApexParser(tokens).compilationUnit() as ParserRuleContext
+      )
+      const mutations = listener
+        .getMutations()
+        .filter(m => m.mutationName === 'InlineConstantMutator')
+      return { mutations, tokens }
+    }
+
+    it('Given a return null in an Id[] method, When mutating, Then the replacement is new List<Id>()', () => {
+      // Arrange
+      const classContent = `
+          public class TestClass {
+            public static Id[] g() {
+              return null;
+            }
+          }
+        `
+      const registry = new TypeRegistry(
+        new Map([
+          [
+            'g',
+            {
+              returnType: 'Id[]',
+              startLine: 3,
+              endLine: 5,
+              type: APEX_TYPE.LIST,
+            },
+          ],
+        ]),
+        new Map(),
+        new Map(),
+        []
+      )
+
+      // Act
+      const { mutations, tokens } = mutateNull(classContent, registry)
+
+      // Assert
+      expect(mutations).toHaveLength(1)
+      expect(mutations[0].replacement).toBe('new List<Id>()')
+      expect(mutantGenerator.mutate(mutations[0], tokens)).toContain(
+        'return new List<Id>();'
+      )
+    })
+
+    it('Given an Id[] declaration assigned null, When mutating, Then the replacement is new List<Id>()', () => {
+      // Arrange
+      const classContent = `
+          public class TestClass {
+            public static void h() {
+              Id[] arr = null;
+            }
+          }
+        `
+      const registry = new TypeRegistry(new Map(), new Map(), new Map(), [])
+
+      // Act
+      const { mutations, tokens } = mutateNull(classContent, registry)
+
+      // Assert
+      expect(mutations).toHaveLength(1)
+      expect(mutations[0].replacement).toBe('new List<Id>()')
+      expect(mutantGenerator.mutate(mutations[0], tokens)).toContain(
+        'Id[] arr = new List<Id>();'
+      )
+    })
+  })
+
   describe('when mutating null literal in final local variable declaration', () => {
     it('should replace null with type-appropriate default despite final modifier', () => {
       // Arrange

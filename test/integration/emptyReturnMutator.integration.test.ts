@@ -262,4 +262,19 @@ describe('EmptyReturnMutator Integration', () => {
       expect(mutations[0].replacement).toBe('new List<Id>()')
     })
   })
+
+  describe('Given an array return, When mutating, Then the replacement compiles', () => {
+    it('Given Id[] returning a parameter, When mutating, Then the replacement is new List<Id>()', async () => {
+      // Arrange
+      const code =
+        'public class TestClass {\n  public static Id[] f(Id[] ids) { return ids; }\n}'
+
+      // Act
+      const mutations = await parseAndMutate(code, new Set([2]))
+
+      // Assert
+      expect(mutations).toHaveLength(1)
+      expect(mutations[0].replacement).toBe('new List<Id>()')
+    })
+  })
 })

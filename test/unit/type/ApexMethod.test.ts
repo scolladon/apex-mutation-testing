@@ -45,6 +45,21 @@ describe('getDefaultValueForApexType', () => {
         typeName: 'Map<String, Integer>',
         expected: 'new Map<String, Integer>()',
       },
+      {
+        apexType: APEX_TYPE.LIST,
+        typeName: 'Id[]',
+        expected: 'new List<Id>()',
+      },
+      {
+        apexType: APEX_TYPE.LIST,
+        typeName: 'String[]',
+        expected: 'new List<String>()',
+      },
+      {
+        apexType: APEX_TYPE.LIST,
+        typeName: 'list<id>',
+        expected: 'new list<id>()',
+      },
     ])(
       'Given $apexType type with typeName, When getting default value, Then returns new instance',
       ({ apexType, typeName, expected }) => {
