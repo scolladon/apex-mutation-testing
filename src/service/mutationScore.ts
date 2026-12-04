@@ -2,6 +2,7 @@
 // thing whichever command enforces it. What varies per engine is only which
 // statuses count as detected and which leave the denominator — the policy —
 // never the arithmetic: the score is a plain percentage, never rounded.
+// An empty denominator has no score, as Stryker reports NaN.
 export interface ScorePolicy {
   detected: ReadonlySet<string>
   excluded: ReadonlySet<string>
@@ -30,10 +31,10 @@ export const FLOW_SCORE_POLICY: ScorePolicy = {
 export const calculateMutationScore = (
   statuses: readonly string[],
   policy: ScorePolicy
-): number => {
+): number | null => {
   const scored = statuses.filter(status => !policy.excluded.has(status))
   if (scored.length === 0) {
-    return 0
+    return null
   }
   const detected = scored.filter(status => policy.detected.has(status)).length
   return (detected / scored.length) * 100

@@ -88,7 +88,7 @@ export const fakeTestBed = (
   baseline: Partial<Baseline> = {}
 ): MockedObject<MutationTestBed> => {
   const prepare = vi.fn<MutationTestBed['prepare']>(
-    async (_original, _perimeter, _resolutions, hooks): Promise<Baseline> => {
+    async (_original, _perimeter, hooks): Promise<Baseline> => {
       hooks.onVerifying()
       hooks.onVerified()
       hooks.onBaselineStarting()

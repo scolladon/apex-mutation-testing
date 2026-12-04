@@ -231,17 +231,25 @@ export default class ApexMutationTest extends SfCommand<ApexMutationTestResult> 
       resolvedParameters.reportDir
     )
 
-    const score = resolvedParameters.dryRun
-      ? null
-      : mutationTestingService.calculateScore(mutationResult)
-
-    if (score !== null) {
-      this.log(messages.getMessage('info.CommandSuccess', [score]))
+    if (resolvedParameters.dryRun) {
+      this.info(messages.getMessage('info.EncourageSponsorship'))
+      return { score: null }
     }
+
+    const score = mutationTestingService.calculateScore(mutationResult)
+    this.logScore(score)
     this.enforceThreshold(score, resolvedParameters.threshold)
 
     this.info(messages.getMessage('info.EncourageSponsorship'))
     return { score }
+  }
+
+  private logScore(score: number | null): void {
+    this.log(
+      score === null
+        ? messages.getMessage('info.NoMutationScore')
+        : messages.getMessage('info.CommandSuccess', [score])
+    )
   }
 
   private async resolveParameters(

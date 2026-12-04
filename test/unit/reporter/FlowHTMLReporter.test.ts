@@ -164,6 +164,38 @@ describe('FlowHTMLReporter', () => {
     })
   })
 
+  it('Given only excluded mutants, When reported, Then every one is embedded with its status and no score', async () => {
+    // Arrange
+    const sut = new FlowHTMLReporter(messages)
+
+    // Act
+    await sut.generateReport(
+      result([
+        mutant({
+          id: 'FLOW-MUT-1',
+          status: 'CompileError',
+          killedBy: undefined,
+          statusReason: 'deploy refused',
+        }),
+        mutant({
+          id: 'FLOW-MUT-2',
+          status: 'RuntimeError',
+          killedBy: undefined,
+          statusReason: 'socket hang up',
+        }),
+      ]),
+      'mutations'
+    )
+
+    // Assert
+    const data = await readReportData(reportDir)
+    const statuses = data.files['Account_After.flow-meta.xml'].mutants.map(
+      (embedded: { status: string }) => embedded.status
+    )
+    expect(statuses).toEqual(['CompileError', 'RuntimeError'])
+    expect(JSON.stringify(data)).not.toMatch(/"(mutationScore|score)"/)
+  })
+
   it('Given a report dir outside cwd, When reporting, Then it refuses', async () => {
     // Arrange — review proof
     const sut = new FlowHTMLReporter(messages)

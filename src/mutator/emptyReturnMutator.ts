@@ -1,6 +1,10 @@
 import { ParserRuleContext } from 'antlr4ts'
 import type { ApexType } from '../type/ApexMethod.js'
-import { APEX_TYPE, getDefaultValueForApexType } from '../type/ApexMethod.js'
+import {
+  APEX_TYPE,
+  getDefaultValueForApexType,
+  listElementOf,
+} from '../type/ApexMethod.js'
 import { TypeRegistry } from '../type/TypeRegistry.js'
 import { BaseListener } from './baseListener.js'
 
@@ -19,6 +23,30 @@ const SKIP_TYPES: ReadonlySet<ApexType> = new Set([
   APEX_TYPE.DATETIME,
   APEX_TYPE.TIME,
 ])
+
+const SET_PREFIX = 'set<'
+const MAP_PREFIX = 'map<'
+const WHITESPACE = /\s/g
+const NO_EMPTY_TOKEN_TEXTS: ReadonlySet<string> = new Set()
+
+// Match keys, never emitted source: `.text` joins tokens without whitespace
+// or comments, so `new Set<String>()` reads `newSet<String>()`, and an
+// already-empty collection reads as exactly one of these once case-folded.
+const emptyCollectionTokenTexts = (typeName: string): ReadonlySet<string> => {
+  const type = typeName.replace(WHITESPACE, '').toLowerCase()
+  const element = listElementOf(type)
+  if (element !== null) {
+    return new Set([
+      `newlist<${element}>()`,
+      `newlist<${element}>{}`,
+      `new${element}[]{}`,
+      `new${element}[0]`,
+    ])
+  }
+  return type.startsWith(SET_PREFIX) || type.startsWith(MAP_PREFIX)
+    ? new Set([`new${type}()`, `new${type}{}`])
+    : NO_EMPTY_TOKEN_TEXTS
+}
 
 export class EmptyReturnMutator extends BaseListener {
   constructor(typeRegistry?: TypeRegistry) {
@@ -99,21 +127,9 @@ export class EmptyReturnMutator extends BaseListener {
       ['long', expr => expr === '0' || expr === '0L'],
     ])
 
-    if (lowerType.startsWith('list<') || lowerType.endsWith('[]')) {
-      return (
-        !!expressionText.match(/new\s+List<[^>]*>\s*\(\s*\)/i) ||
-        // Stryker disable next-line Regex: `[^[\]]+` absorbs any extra
-        // whitespace, so `\s` and `\s+` accept exactly the same inputs.
-        !!expressionText.match(/new\s+[^[\]]+\[\s*\]\s*\{\s*\}/)
-      )
-    }
-
-    if (lowerType.startsWith('set<')) {
-      return !!expressionText.match(/new\s+Set<[^>]*>\s*\(\s*\)/i)
-    }
-
-    if (lowerType.startsWith('map<')) {
-      return !!expressionText.match(/new\s+Map<[^>]*>\s*\(\s*\)/i)
+    const emptyTokenTexts = emptyCollectionTokenTexts(type)
+    if (emptyTokenTexts.size > 0) {
+      return emptyTokenTexts.has(expressionText.toLowerCase())
     }
 
     if (expressionText === 'null') {

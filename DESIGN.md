@@ -197,9 +197,8 @@ sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │       → engine.source.assessTargetClass(MyClass), a discriminated
 │         verdict over every row the bare name returns across every
 │         namespace — mutability (ManageableState), not namespace,
-│         is what it decides on. A row without the ManageableState
-│         key (aer) is mutable only in the org's own namespace;
-│         a present null/unknown/installed state is refused:
+│         is what it decides on. A null, absent, unknown or
+│         installed state is refused:
 │         ├─ mutable                           → proceed
 │         ├─ not-mutable (every row is a closed
 │         │    managed package, or reports an
@@ -453,13 +452,10 @@ sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │     │    → on successful deploy: ApexTestRunner.      │
 │     │      runTestMethods(testMethodIds), only tests  │
 │     │      covering the mutated line, folded back per │
-│     │      class Id (toTestItems), then addressed by  │
-│     │      the qualified className from the           │
-│     │      resolutions handed to prepare (classId     │
-│     │      stays the internal identity); outcomes     │
-│     │      matched by qualified id, so a same-named   │
-│     │      method in    │
-│     │      two perimeter classes is never conflated;  │
+│     │      class Id (toTestItems) and enqueued by    │
+│     │      class Id; outcomes matched by qualified    │
+│     │      id, so a same-named method in two          │
+│     │      perimeter classes is never conflated;      │
 │     │      returned as { kind: 'executed', result }   │
 │     │                                                │
 │     │ d. GroupExecutor.evaluateGroup classifies the  │
@@ -472,8 +468,6 @@ sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │     │    Limit error          → Killed (ordinary      │
 │     │                            failing test row)    │
 │     │    Other thrown error   → RuntimeError          │
-│     │    (UnresolvedTestClassError is not classified: │
-│     │     it aborts the run after rollback)           │
 │     │                                                │
 │     │ e. Update progress bar with remaining time     │
 │     │    rolling avg = elapsed / completed           │
@@ -507,11 +501,12 @@ sf apex mutation test run -c MyClass -t MyClassTest -o myOrg
 │
 ├─ 14. SCORE
 │      score = Killed / (total - CompileError - Ignored - RuntimeError) × 100
+│      An empty denominator yields no score (null, "n/a" log line)
 │
 └─ 15. THRESHOLD GATING (if configured)
 │      If score < threshold → throw SfError (exit code 1)
 │      Message: "Mutation score X% is below threshold Y%"
-│      Skipped in dry-run mode (no score computed)
+│      Skipped in dry-run mode and when there is no score (n/a)
 ```
 
 ### `process()` Method Decomposition
@@ -622,7 +617,7 @@ its own.
 union and a `Record<EngineId, …>` dispatch table, anticipating a second engine that would run
 Apex locally instead of against an org. That engine turned out to be unnecessary: `aer server`
 presents a Salesforce-compatible API, so a local runtime is reached as an ordinary org alias
-and every adapter here works against it unchanged. It does so because the absent-state mutability rule exists (aer reports no `ManageableState`, and its own-namespace source stays mutable) and because per-mutant test items are addressed by `className`. Dispatch over a set of one is not dispatch,
+and every adapter here works against it unchanged. aer reports `ManageableState` and accepts `classId`, and the plugin targets the org's behaviour, with aer gaps patched only until the latest aer release closes them. Dispatch over a set of one is not dispatch,
 so the factory, the `EngineId` union and the `AsyncDisposable` teardown contract were all
 removed before this work merged (ADRs 085, 089 and 091, superseded).
 
@@ -654,10 +649,10 @@ When grouping is disabled, `planGroups` builds singleton groups inline, skipping
 **Execution.** `MutationTestingService.executeMutationLoop` constructs one `GroupExecutor` per session (with all session-scoped collaborators: apex class, token stream, coverage map, repo, test runner, generator, progress, messages) and iterates `executor.evaluate(group, completedSoFar, loopStartTime, totalMutations)` for each group. The executor owns all per-iteration concerns:
 
 - `MutantGenerator.mutateMany` applies all replacements on a single `TokenStreamRewriter`.
-- `ApexTestRunner.runTestMethods` runs the union of covering test methods: synchronously for one class, class by class for several classes the baseline timed short, asynchronously otherwise (see Transport Selection). The per-mutant run groups the methods by class Id (`toTestItems`), then addresses each class by its qualified `className` from the resolutions handed to `prepare`, on every transport; `classId` stays the internal identity.
+- `ApexTestRunner.runTestMethods` runs the union of covering test methods: synchronously for one class, class by class for several classes the baseline timed short, asynchronously otherwise (see Transport Selection). The per-mutant run groups the methods by class Id (`toTestItems`), then enqueues each class by its class Id, on every transport.
 - For `k = 1`, status comes from `testResult.outcome` (legacy semantics).
 - For `k > 1`, per-method outcomes from `testResult.tests[]` are reverse-mapped to mutations via `testMethodsPerLine`: a mutation is `Killed` iff at least one of its covering test methods has outcome ≠ `Pass`. The grouping invariant (no test covers two mutations in the same group) makes this attribution unambiguous.
-- `UnresolvedTestClassError` passes through `GroupExecutor` and aborts the run after rollback; every other throw is a `RuntimeError`.
+- Every throw is a `RuntimeError`.
 - On a deploy or runtime error: for `k = 1`, classify the error directly (`CompileError` / `RuntimeError`); for `k > 1`, fall back by recursing — each mutation becomes its own `k = 1` singleton group, and the leaf path classifies any error. A governor-limit exception never reaches this classification: the org reports it as an ordinary failing test row rather than throwing, so it is scored `Killed` through the normal per-method attribution above.
 
 **Splitting the responsibilities** keeps `MutationTestingService` as a lifecycle orchestrator (~560 lines: setup, baseline, plan, loop, rollback) while per-iteration evaluation (~270 lines: deploy, run, classify, build mutant result) lives in its own collaborator. Pure position/text utilities are shared between the executor's runtime path and the service's dry-run path via `mutationLocation.ts`.
@@ -1188,7 +1183,7 @@ Source Code ─── Parse #1 (TypeDiscoverer) ──► TypeRegistry
 
 | Mutator | Needs TypeRegistry | Reason |
 | --- | --- | --- |
-| EmptyReturnMutator | Yes | Default value depends on return type |
+| EmptyReturnMutator | Yes | Default value depends on return type; a `T[]` type defaults to `new List<T>()` |
 | NullReturnMutator | Yes | Must skip void methods |
 | TrueReturnMutator | Yes | Must target boolean methods only |
 | FalseReturnMutator | Yes | Must target boolean methods only |
@@ -1215,6 +1210,10 @@ An **equivalent mutant** is one that modifies code but produces identical observ
 | --- | --- |
 | `RemoveIncrementsMutator` | Skips post-op deletion (`i++ → i`) when inside a `return` statement |
 | `UnaryOperatorInsertionMutator` | Skips post-op insertion (`x → x++`, `x → x--`) when inside a `return` statement; pre-ops (`++x`, `--x`) are still generated |
+
+### Already-empty return
+
+`EmptyReturnMutator` compares the return expression's token text, case-folded and without whitespace, against the empty spellings of the declared type: `new List<E>()`, `new List<E>{}`, `new E[]{}` and `new E[0]` for list and array types; `new Set<E>()`, `new Set<E>{}`, `new Map<K,V>()` and `new Map<K,V>{}` for sets and maps. The comparison is an equality, so a containing expression (`wrap(new List<Id>())`, a ternary) is still mutated. A match yields no mutant.
 
 ### Arithmetic Identity Elements
 
@@ -1392,6 +1391,8 @@ deploy is also the cheapest request the plugin can still make.
 
   Where Valid Mutants = All Mutants - CompileErrors - RuntimeErrors - Ignored
 ```
+
+When Valid Mutants is empty there is no score: it is `null`, logged as `Mutation score: n/a (no mutant was scored)`, and `--threshold` is not applied.
 
 A higher score means the test suite is better at detecting mutations. `RuntimeError` is left out of the score because the evaluation threw before the tests gave a verdict (a network or authorization failure says nothing about the tests); the report keeps the status. `Ignored` mutants — disabled by a source comment, never run (see [Disable Comments](#disable-comments)) — leave the denominator like `CompileError`: `APEX_SCORE_POLICY.excluded` is `{ CompileError, RuntimeError, Ignored }`. A run whose every mutant is ignored never reaches scoring (the all-disabled guard errors first).
 
@@ -1824,7 +1825,7 @@ it.
 ### Scoring
 
 `calculateMutationScore` (`src/service/mutationScore.ts`) is the one formula both commands
-use — unrounded, so a `--threshold` means the same on both. Both commands leave `RuntimeError` out of the denominator: a thrown error is a failed evaluation, not a verdict. A Flow fault during a FlowTest comes back as an ordinary failing row (`Killed`), so a Flow `RuntimeError` can only be a transport failure.
+use — unrounded, so a `--threshold` means the same on both. Both commands leave `RuntimeError` out of the denominator: a thrown error is a failed evaluation, not a verdict. A Flow fault during a FlowTest comes back as an ordinary failing row (`Killed`), so a Flow `RuntimeError` can only be a transport failure. An empty denominator yields no score (`null`, n/a line) and the threshold is not applied.
 
 ### FlowTest execution
 
@@ -1926,7 +1927,7 @@ by line/column/mutatorName/replacement, replace volatile timestamps), then valid
 `git diff` against a committed HTML snapshot. The validate step displays the diff before
 failing for CI debugging. Teardown (class redeployment) always executes even on failure.
 
-The `aer-e2e` leg of the same workflow runs the E2E fixture against the latest aer release (`aer server test/classes`, authenticated with a seeded loopback session token). It runs unlicensed, needs no secret, and so also runs for fork pull requests. `tooling/compare-e2e-statuses.mjs` compares the ordered (id, mutator, replacement, status) tuples of the aer report with the org snapshot. The aer v1.3.12 floor is not run in CI; see CONTRIBUTING.md.
+The `aer-e2e` leg of the same workflow runs the E2E fixture against the latest aer release (`aer server test/classes`, authenticated with a seeded loopback session token). It runs unlicensed, needs no secret, and so also runs for fork pull requests. `tooling/compare-e2e-statuses.mjs` compares the ordered (id, mutator, replacement, status) tuples of the aer report with the org snapshot. Only the latest aer release is supported.
 
 **Unit coverage of the execution-ports layering** adds three surfaces under `test/unit/`,
 alongside the existing `test/unit/service/` and `test/unit/mutator/` trees: `test/unit/port/`
@@ -2262,7 +2263,7 @@ Every reason reports the count of the set that was actually examined — `covere
 
 `MutationTestingService.buildNoMutationsError()` maps each reason onto its message key, echoing the raw `--lines` ranges the user typed for the `line-range` case. The diagnosis runs only on the empty path, so the Proxy's hot path stays uninstrumented. Precondition: `coveredLines` is non-empty — `extractCoveredLines()` throws `error.noCoverage` before this point.
 
-A second guard sits one step later, for the opposite shape: mutations were generated, but every one is disabled by a comment ([Disable Comments](#disable-comments)). `assertSomeMutationActive()` throws `error.allMutationsDisabled` (the count and the class) in `applyDisableComments()`, after the generation line and the directive warnings, so the user sees which comments were read. It fires in a real run and in a dry run, before any deploy, the same contract as the empty set, which also errors in a dry run. Without it a threshold would pass vacuously on an empty denominator. It is not a `diagnoseNoMutations()` reason: that replay covers the filters that remove mutants before they exist, and a comment marks a mutant that does.
+A second guard sits one step later, for the opposite shape: mutations were generated, but every one is disabled by a comment ([Disable Comments](#disable-comments)). `assertSomeMutationActive()` throws `error.allMutationsDisabled` (the count and the class) in `applyDisableComments()`, after the generation line and the directive warnings, so the user sees which comments were read. It fires in a real run and in a dry run, before any deploy, the same contract as the empty set, which also errors in a dry run. Without it the run would deploy nothing and end with an n/a score that no threshold checks. It is not a `diagnoseNoMutations()` reason: that replay covers the filters that remove mutants before they exist, and a comment marks a mutant that does.
 
 ### Disable Comments
 
@@ -2401,6 +2402,8 @@ null literal
     └─ in LocalVariableDeclaration / FieldDeclaration?
        └─ ctx.typeRef().text ──► classifyApexType() ──► getDefaultValueForApexType()
 ```
+
+A `T[]` type defaults to `new List<T>()`.
 
 `typeRef()` is used instead of `children[0]` to handle modifiers like `final` that shift child indices.
 

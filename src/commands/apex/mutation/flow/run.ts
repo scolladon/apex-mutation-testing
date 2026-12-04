@@ -402,19 +402,28 @@ export default class FlowMutationRun extends SfCommand<FlowMutationRunResult> {
 
     await this.publishReport(reporter, result, flags['report-dir'])
 
-    const score = flags['dry-run']
-      ? null
-      : calculateMutationScore(
-          result.mutants.map(mutant => mutant.status),
-          FLOW_SCORE_POLICY
-        )
-    if (score !== null) {
-      this.log(messages.getMessage('info.CommandSuccess', [score]))
+    if (flags['dry-run']) {
+      this.info(messages.getMessage('info.EncourageSponsorship'))
+      return { score: null }
     }
+
+    const score = calculateMutationScore(
+      result.mutants.map(mutant => mutant.status),
+      FLOW_SCORE_POLICY
+    )
+    this.logScore(score)
     this.enforceThreshold(score, config.threshold)
 
     this.info(messages.getMessage('info.EncourageSponsorship'))
     return { score }
+  }
+
+  private logScore(score: number | null): void {
+    this.log(
+      score === null
+        ? messages.getMessage('info.NoMutationScore')
+        : messages.getMessage('info.CommandSuccess', [score])
+    )
   }
 
   private runningMessage(

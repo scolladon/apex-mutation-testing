@@ -13,7 +13,6 @@ import {
   CompilationCheckFailedError,
   RUN_TESTS,
   SKIP_TESTS,
-  UnresolvedTestClassError,
 } from '../../../src/port/mutationTestBed.js'
 import { formatDisableCommentProblems } from '../../../src/service/disableCommentMessage.js'
 import { findDisabledMutations } from '../../../src/service/disabledMutations.js'
@@ -825,7 +824,6 @@ describe('MutationTestingService', () => {
         expect(bed.prepare).toHaveBeenCalledWith(
           expect.anything(),
           ['A', 'B'],
-          expect.anything(),
           expect.anything()
         )
       })
@@ -965,7 +963,6 @@ describe('MutationTestingService', () => {
         expect(prepareMock!).toHaveBeenLastCalledWith(
           mockApexClass,
           ['FooTest', 'BarTest', 'BazTest'],
-          expect.anything(),
           expect.anything()
         )
         expect(vi.mocked(formatDuration)).toHaveBeenCalledWith(11)
@@ -3021,7 +3018,7 @@ describe('MutationTestingService', () => {
         {
           description: 'with no mutants',
           mutants: [],
-          expectedScore: 0,
+          expectedScore: null,
         },
         {
           description: 'with compile errors excluded from score',
@@ -3035,7 +3032,7 @@ describe('MutationTestingService', () => {
         {
           description: 'with only compile errors',
           mutants: [{ status: 'CompileError' }, { status: 'CompileError' }],
-          expectedScore: 0,
+          expectedScore: null,
         },
         {
           description: 'with runtime errors left out of the score',
@@ -3047,9 +3044,9 @@ describe('MutationTestingService', () => {
           expectedScore: 50,
         },
         {
-          description: 'with only runtime errors scoring 0',
+          description: 'with only runtime errors',
           mutants: [{ status: 'RuntimeError' }, { status: 'RuntimeError' }],
-          expectedScore: 0,
+          expectedScore: null,
         },
         {
           description: 'with mixed compile and runtime errors',
@@ -3401,27 +3398,6 @@ describe('MutationTestingService', () => {
         )
       })
 
-      it('Given a test class has no resolution, When processing, Then the run aborts with that error and the class is restored', async () => {
-        // Arrange
-        const unresolved = new UnresolvedTestClassError('01pFOO')
-        const evaluateSpy = vi.fn().mockRejectedValue(unresolved)
-        const bed = arrangeRepositoryAndRunner(evaluateSpy)
-        mockClassWith(
-          MutantGenerator,
-          class {
-            compute = vi.fn().mockReturnValue({
-              mutations: [{ ...mockMutation }],
-              tokenStream: {},
-            })
-            mutateMany = vi.fn().mockReturnValue('mutated code')
-          }
-        )
-
-        // Act & Assert
-        await expect(sut.process()).rejects.toBe(unresolved)
-        expect(bed.restore).toHaveBeenCalledWith(SKIP_TESTS)
-      })
-
       it('Given the mutation loop throws an Error and rollback fails, When processing, Then both failures surface and the loop failure is the cause', async () => {
         // Arrange — the mutant deploy succeeds; the rollback is what fails.
         const evaluateSpy = vi.fn().mockResolvedValue({
@@ -3734,7 +3710,7 @@ describe('MutationTestingService', () => {
         )
       })
 
-      it('Given every evaluation rejects with a transport failure, When scoring the campaign, Then the score is 0 and not 100', async () => {
+      it('Given every evaluation rejects with a transport failure, When scoring the campaign, Then there is no score', async () => {
         // Arrange
         mockClassWith(
           MutantGenerator,
@@ -3762,7 +3738,7 @@ describe('MutationTestingService', () => {
 
         // Assert
         expect(result.mutants[0].status).toBe('RuntimeError')
-        expect(sut.calculateScore(result)).toBe(0)
+        expect(sut.calculateScore(result)).toBeNull()
       })
     })
 
@@ -6030,20 +6006,6 @@ describe('MutationTestingService', () => {
 
       // Assert
       expect(result.testClassResolutions).toEqual([resolution])
-    })
-
-    it('Given a resolutions map, When processing, Then the test bed is prepared with that same map', async () => {
-      // Arrange
-      const resolutions = new Map([[TEST_CLASS_ID, resolution]])
-      const dryRunSut = buildDryRunSut(resolutions)
-
-      // Act
-      await dryRunSut.process()
-
-      // Assert
-      expect(vi.mocked(engine.testBed.prepare).mock.calls[0][2]).toBe(
-        resolutions
-      )
     })
   })
   describe('When comments disable some generated mutations', () => {

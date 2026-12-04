@@ -332,7 +332,7 @@ export class MutationTestingService {
     return groups
   }
 
-  public calculateScore(mutationResult: ApexMutationTestResult) {
+  public calculateScore(mutationResult: ApexMutationTestResult): number | null {
     return calculateMutationScore(
       mutationResult.mutants.map(mutant => mutant.status),
       APEX_SCORE_POLICY
@@ -436,7 +436,6 @@ export class MutationTestingService {
       return await this.engine.testBed.prepare(
         apexClass,
         this.apexTestClassNames,
-        this.testClassResolutions,
         {
           onVerifying: () =>
             this.spinner.start(
@@ -1037,10 +1036,8 @@ export class MutationTestingService {
       // than the cause chain. That is safe only because nothing org-derived
       // escapes the loop: GroupExecutor wraps its only two org calls, the
       // mutant deploy and the test run, and classifies their failures per
-      // mutant. What does escape — a mutateMany throw, a progress update, an
-      // UnresolvedTestClassError invariant — is plugin-local and carries no
-      // name/code/actions (the invariant's name is lost only when the rollback
-      // also fails). Throwing a structured
+      // mutant. What does escape — a mutateMany throw, a progress update — is
+      // plugin-local and carries no name/code/actions. Throwing a structured
       // error out of the loop would break this.
       const loopMessage =
         loopError instanceof Error ? loopError.message : String(loopError)

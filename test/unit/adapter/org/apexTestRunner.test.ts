@@ -1,24 +1,7 @@
 import { ApexTestResultOutcome, TestLevel } from '@salesforce/apex-node'
 import { Connection } from '@salesforce/core'
 import { ApexTestRunner } from '../../../../src/adapter/org/apexTestRunner.js'
-import { UnresolvedTestClassError } from '../../../../src/port/mutationTestBed.js'
-import type { TestClassResolutions } from '../../../../src/type/TestClassResolution.js'
 import type { TestMethodId } from '../../../../src/type/TestMethodId.js'
-
-const addressBook = (entries: Record<string, string>): TestClassResolutions =>
-  new Map(
-    Object.entries(entries).map(([classId, displayName]) => [
-      classId,
-      { classId, displayName, lookupKeys: [displayName.toLowerCase()] },
-    ])
-  )
-
-const ADDRESSES = addressBook({
-  TestClass: 'TestClass',
-  A: 'A',
-  B: 'B',
-  AmtSyncDepTest: 'AmtSyncDepTest',
-})
 
 const runTestAsynchronousMock = vi.fn()
 const runTestSynchronousMock = vi.fn()
@@ -1079,108 +1062,6 @@ describe('ApexTestRunner', () => {
   })
 
   describe('when running tests', () => {
-    describe('given resolved test classes', () => {
-      const LOCAL_ID = '01pjV000000AAAAQAW'
-      const FOREIGN_ID = '01pjV000000BBBBQAW'
-      const passed = { summary: { outcome: 'Passed' } }
-
-      it('Given one resolved class, When running on the synchronous transport, Then the payload addresses it by qualified className without classId', async () => {
-        // Arrange
-        runTestSynchronousMock.mockResolvedValue(passed)
-
-        // Act
-        await sut.runTestMethods(
-          new Set<TestMethodId>([`${TEST_CLASS_ID}.testOne`]),
-          addressBook({ [TEST_CLASS_ID]: 'namespaced.MutationTest' })
-        )
-
-        // Assert
-        const { tests } = runTestSynchronousMock.mock.calls[0][0]
-        expect(tests).toEqual([
-          { className: 'namespaced.MutationTest', testMethods: ['testOne'] },
-        ])
-        expect(tests[0]).not.toHaveProperty('classId')
-      })
-
-      it('Given the same bare name in two namespaces, When running on the asynchronous transport, Then each item carries its own qualified className', async () => {
-        // Arrange
-        runTestAsynchronousMock.mockResolvedValue(passed)
-
-        // Act
-        await sut.runTestMethods(
-          new Set<TestMethodId>([`${LOCAL_ID}.testA`, `${FOREIGN_ID}.testA`]),
-          addressBook({
-            [LOCAL_ID]: 'ArgumentTest',
-            [FOREIGN_ID]: 'mockery.ArgumentTest',
-          })
-        )
-
-        // Assert
-        const { tests } = runTestAsynchronousMock.mock.calls[0][0]
-        expect(tests).toEqual([
-          { className: 'ArgumentTest', testMethods: ['testA'] },
-          { className: 'mockery.ArgumentTest', testMethods: ['testA'] },
-        ])
-        for (const item of tests) {
-          expect(item).not.toHaveProperty('classId')
-        }
-      })
-
-      it('Given the synchronous transport rejects, When falling back, Then the asynchronous payload carries the qualified className', async () => {
-        // Arrange
-        runTestSynchronousMock.mockRejectedValue(new Error('sync down'))
-        runTestAsynchronousMock.mockResolvedValue(passed)
-
-        // Act
-        await sut.runTestMethods(
-          new Set<TestMethodId>([`${TEST_CLASS_ID}.testOne`]),
-          addressBook({ [TEST_CLASS_ID]: 'namespaced.MutationTest' })
-        )
-
-        // Assert
-        const { tests } = runTestAsynchronousMock.mock.calls[0][0]
-        expect(tests).toEqual([
-          { className: 'namespaced.MutationTest', testMethods: ['testOne'] },
-        ])
-      })
-
-      it('Given an unresolvable class, When running, Then it rejects with UnresolvedTestClassError and sends nothing', async () => {
-        // Arrange
-        runTestSynchronousMock.mockResolvedValue(passed)
-        runTestAsynchronousMock.mockResolvedValue(passed)
-
-        // Act
-        const result = sut.runTestMethods(
-          new Set<TestMethodId>(['01pMISSING.testA']),
-          new Map()
-        )
-
-        // Assert
-        await expect(result).rejects.toBeInstanceOf(UnresolvedTestClassError)
-        await expect(result).rejects.toThrow('01pMISSING')
-        expect(runTestSynchronousMock).not.toHaveBeenCalled()
-        expect(runTestAsynchronousMock).not.toHaveBeenCalled()
-      })
-
-      it('Given one resolvable and one unresolvable class, When running, Then it rejects and sends nothing', async () => {
-        // Arrange
-        runTestSynchronousMock.mockResolvedValue(passed)
-        runTestAsynchronousMock.mockResolvedValue(passed)
-
-        // Act
-        const result = sut.runTestMethods(
-          new Set<TestMethodId>([`${LOCAL_ID}.testA`, '01pMISSING.testA']),
-          addressBook({ [LOCAL_ID]: 'ArgumentTest' })
-        )
-
-        // Assert
-        await expect(result).rejects.toBeInstanceOf(UnresolvedTestClassError)
-        await expect(result).rejects.toThrow('01pMISSING')
-        expect(runTestSynchronousMock).not.toHaveBeenCalled()
-        expect(runTestAsynchronousMock).not.toHaveBeenCalled()
-      })
-    })
-
     describe('given the test execution is successful', () => {
       it('then should return the test result', async () => {
         // Arrange — a single-method, single-class id set routes through the
@@ -1194,8 +1075,7 @@ describe('ApexTestRunner', () => {
 
         // Act
         const result = await sut.runTestMethods(
-          new Set<TestMethodId>(['TestClass.testMethod']),
-          ADDRESSES
+          new Set<TestMethodId>(['TestClass.testMethod'])
         )
 
         // Assert — a single-class id set reproduces the byte-identical
@@ -1203,7 +1083,7 @@ describe('ApexTestRunner', () => {
         expect(result).toEqual({ outcome: 'Passed', tests: [] })
         expect(runTestSynchronousMock).toHaveBeenCalledWith(
           {
-            tests: [{ className: 'TestClass', testMethods: ['testMethod'] }],
+            tests: [{ classId: 'TestClass', testMethods: ['testMethod'] }],
             skipCodeCoverage: true,
             maxFailedTests: 0,
           },
@@ -1230,8 +1110,7 @@ describe('ApexTestRunner', () => {
 
         // Act
         const result = await sut.runTestMethods(
-          new Set<TestMethodId>(['AmtSyncDepTest.someMethod']),
-          ADDRESSES
+          new Set<TestMethodId>(['AmtSyncDepTest.someMethod'])
         )
 
         // Assert — the sync transport's methodName: null marker is rewritten
@@ -1254,15 +1133,12 @@ describe('ApexTestRunner', () => {
         runTestSynchronousMock.mockResolvedValue(mockTestResult)
 
         // Act
-        await sut.runTestMethods(
-          new Set<TestMethodId>(['A.m1', 'A.m2']),
-          ADDRESSES
-        )
+        await sut.runTestMethods(new Set<TestMethodId>(['A.m1', 'A.m2']))
 
         // Assert
         expect(runTestSynchronousMock).toHaveBeenCalledWith(
           {
-            tests: [{ className: 'A', testMethods: ['m1', 'm2'] }],
+            tests: [{ classId: 'A', testMethods: ['m1', 'm2'] }],
             skipCodeCoverage: true,
             maxFailedTests: 0,
           },
@@ -1280,16 +1156,15 @@ describe('ApexTestRunner', () => {
 
         // Act
         await sut.runTestMethods(
-          new Set<TestMethodId>(['A.testOne', 'A.testTwo', 'B.testThree']),
-          ADDRESSES
+          new Set<TestMethodId>(['A.testOne', 'A.testTwo', 'B.testThree'])
         )
 
         // Assert — the class list is derived from the ids alone
         expect(runTestAsynchronousMock).toHaveBeenCalledWith(
           {
             tests: [
-              { className: 'A', testMethods: ['testOne', 'testTwo'] },
-              { className: 'B', testMethods: ['testThree'] },
+              { classId: 'A', testMethods: ['testOne', 'testTwo'] },
+              { classId: 'B', testMethods: ['testThree'] },
             ],
             testLevel: TestLevel.RunSpecifiedTests,
             skipCodeCoverage: true,
@@ -1302,8 +1177,6 @@ describe('ApexTestRunner', () => {
     })
 
     describe('given a test set spanning several classes that the baseline timed', () => {
-      const NAMES = addressBook({ A: 'ns.ATest', B: 'BTest', C: 'CTest' })
-
       const timedRow = (
         classId: string,
         methodName: string,
@@ -1315,9 +1188,9 @@ describe('ApexTestRunner', () => {
         runTime,
       })
 
-      const syncPayload = (className: string, testMethods: string[]) => [
+      const syncPayload = (classId: string, testMethods: string[]) => [
         {
-          tests: [{ className, testMethods }],
+          tests: [{ classId, testMethods }],
           skipCodeCoverage: true,
           maxFailedTests: 0,
         },
@@ -1354,14 +1227,13 @@ describe('ApexTestRunner', () => {
 
         // Act
         await sut.runTestMethods(
-          new Set<TestMethodId>(['A.m1', 'A.m2', 'B.m3']),
-          NAMES
+          new Set<TestMethodId>(['A.m1', 'A.m2', 'B.m3'])
         )
 
         // Assert
         expect(runTestSynchronousMock.mock.calls).toEqual([
-          syncPayload('ns.ATest', ['m1', 'm2']),
-          syncPayload('BTest', ['m3']),
+          syncPayload('A', ['m1', 'm2']),
+          syncPayload('B', ['m3']),
         ])
         expect(runTestAsynchronousMock).not.toHaveBeenCalled()
       })
@@ -1379,16 +1251,15 @@ describe('ApexTestRunner', () => {
 
         // Act
         await sut.runTestMethods(
-          new Set<TestMethodId>(['A.m1', 'A.m2', 'B.m3']),
-          NAMES
+          new Set<TestMethodId>(['A.m1', 'A.m2', 'B.m3'])
         )
 
         // Assert
         expect(runTestAsynchronousMock).toHaveBeenCalledExactlyOnceWith(
           {
             tests: [
-              { className: 'ns.ATest', testMethods: ['m1', 'm2'] },
-              { className: 'BTest', testMethods: ['m3'] },
+              { classId: 'A', testMethods: ['m1', 'm2'] },
+              { classId: 'B', testMethods: ['m3'] },
             ],
             testLevel: TestLevel.RunSpecifiedTests,
             skipCodeCoverage: true,
@@ -1407,7 +1278,7 @@ describe('ApexTestRunner', () => {
         })
 
         // Act
-        await sut.runTestMethods(new Set<TestMethodId>(['A.m1', 'B.m3']), NAMES)
+        await sut.runTestMethods(new Set<TestMethodId>(['A.m1', 'B.m3']))
 
         // Assert
         expect(runTestAsynchronousMock).toHaveBeenCalledOnce()
@@ -1432,8 +1303,7 @@ describe('ApexTestRunner', () => {
 
         // Act
         const running = sut.runTestMethods(
-          new Set<TestMethodId>(['A.m1', 'B.m2']),
-          NAMES
+          new Set<TestMethodId>(['A.m1', 'B.m2'])
         )
         await Promise.resolve()
         const callsWhileFirstClassRuns =
@@ -1466,8 +1336,7 @@ describe('ApexTestRunner', () => {
 
         // Act
         const result = await sut.runTestMethods(
-          new Set<TestMethodId>(['A.m1', 'B.m2']),
-          NAMES
+          new Set<TestMethodId>(['A.m1', 'B.m2'])
         )
 
         // Assert
@@ -1502,8 +1371,7 @@ describe('ApexTestRunner', () => {
 
         // Act
         const result = await sut.runTestMethods(
-          new Set<TestMethodId>(['A.m1', 'B.m2', 'C.m3']),
-          NAMES
+          new Set<TestMethodId>(['A.m1', 'B.m2', 'C.m3'])
         )
 
         // Assert
@@ -1537,16 +1405,15 @@ describe('ApexTestRunner', () => {
 
         // Act
         const result = await fallbackSut.runTestMethods(
-          new Set<TestMethodId>(['A.m1', 'B.m2']),
-          NAMES
+          new Set<TestMethodId>(['A.m1', 'B.m2'])
         )
 
         // Assert
         expect(runTestAsynchronousMock).toHaveBeenCalledExactlyOnceWith(
           {
             tests: [
-              { className: 'ns.ATest', testMethods: ['m1'] },
-              { className: 'BTest', testMethods: ['m2'] },
+              { classId: 'A', testMethods: ['m1'] },
+              { classId: 'B', testMethods: ['m2'] },
             ],
             testLevel: TestLevel.RunSpecifiedTests,
             skipCodeCoverage: true,
@@ -1575,12 +1442,12 @@ describe('ApexTestRunner', () => {
         runTestAsynchronousMock.mockResolvedValue({
           summary: { outcome: 'Passed' },
         })
-        await sut.runTestMethods(new Set<TestMethodId>(['A.m1']), NAMES)
+        await sut.runTestMethods(new Set<TestMethodId>(['A.m1']))
         runTestSynchronousMock.mockClear()
         runTestAsynchronousMock.mockClear()
 
         // Act
-        await sut.runTestMethods(new Set<TestMethodId>(['A.m1', 'B.m2']), NAMES)
+        await sut.runTestMethods(new Set<TestMethodId>(['A.m1', 'B.m2']))
 
         // Assert
         expect(runTestSynchronousMock).not.toHaveBeenCalled()
@@ -1601,11 +1468,11 @@ describe('ApexTestRunner', () => {
         runTestAsynchronousMock.mockResolvedValue({
           summary: { outcome: 'Passed' },
         })
-        await sut.runTestMethods(new Set<TestMethodId>(['A.m1', 'B.m2']), NAMES)
+        await sut.runTestMethods(new Set<TestMethodId>(['A.m1', 'B.m2']))
         runTestSynchronousMock.mockClear()
 
         // Act
-        await sut.runTestMethods(new Set<TestMethodId>(['A.m1']), NAMES)
+        await sut.runTestMethods(new Set<TestMethodId>(['A.m1']))
 
         // Assert
         expect(runTestSynchronousMock).not.toHaveBeenCalled()
@@ -1622,7 +1489,7 @@ describe('ApexTestRunner', () => {
         runTestAsynchronousMock.mockResolvedValue(mockTestResult)
 
         // Act
-        await sut.runTestMethods(new Set<TestMethodId>(), ADDRESSES)
+        await sut.runTestMethods(new Set<TestMethodId>())
 
         // Assert
         expect(runTestAsynchronousMock).toHaveBeenCalledWith(
@@ -1648,15 +1515,14 @@ describe('ApexTestRunner', () => {
 
         // Act
         const result = await sut.runTestMethods(
-          new Set<TestMethodId>(['TestClass.testMethod']),
-          ADDRESSES
+          new Set<TestMethodId>(['TestClass.testMethod'])
         )
 
         // Assert
         expect(result).toEqual({ outcome: 'Passed', tests: [] })
         expect(runTestAsynchronousMock).toHaveBeenCalledWith(
           {
-            tests: [{ className: 'TestClass', testMethods: ['testMethod'] }],
+            tests: [{ classId: 'TestClass', testMethods: ['testMethod'] }],
             testLevel: TestLevel.RunSpecifiedTests,
             skipCodeCoverage: true,
             maxFailedTests: 0,
@@ -1673,10 +1539,7 @@ describe('ApexTestRunner', () => {
 
         // Act & Assert
         await expect(
-          sut.runTestMethods(
-            new Set<TestMethodId>(['TestClass.testMethod']),
-            ADDRESSES
-          )
+          sut.runTestMethods(new Set<TestMethodId>(['TestClass.testMethod']))
         ).rejects.toBe(asyncError)
       })
 
@@ -1696,12 +1559,10 @@ describe('ApexTestRunner', () => {
 
         // Act
         await fallbackSut.runTestMethods(
-          new Set<TestMethodId>(['TestClass.testMethod']),
-          ADDRESSES
+          new Set<TestMethodId>(['TestClass.testMethod'])
         )
         await fallbackSut.runTestMethods(
-          new Set<TestMethodId>(['TestClass.testMethod']),
-          ADDRESSES
+          new Set<TestMethodId>(['TestClass.testMethod'])
         )
 
         // Assert — both calls still fall back, the reason is reported once
@@ -1722,8 +1583,7 @@ describe('ApexTestRunner', () => {
 
         // Act
         await fallbackSut.runTestMethods(
-          new Set<TestMethodId>(['TestClass.testMethod']),
-          ADDRESSES
+          new Set<TestMethodId>(['TestClass.testMethod'])
         )
 
         // Assert
@@ -1749,8 +1609,7 @@ describe('ApexTestRunner', () => {
         // Act & Assert — resolves via the asynchronous fallback, no throw
         await expect(
           fallbackSut.runTestMethods(
-            new Set<TestMethodId>(['TestClass.testMethod']),
-            ADDRESSES
+            new Set<TestMethodId>(['TestClass.testMethod'])
           )
         ).resolves.toEqual({ outcome: 'Passed', tests: [] })
         expect(onSyncFallback).toHaveBeenCalledTimes(1)
@@ -1769,10 +1628,7 @@ describe('ApexTestRunner', () => {
 
         // Act & Assert
         await expect(
-          sut.runTestMethods(
-            new Set<TestMethodId>(['TestClass.testMethod']),
-            ADDRESSES
-          )
+          sut.runTestMethods(new Set<TestMethodId>(['TestClass.testMethod']))
         ).resolves.toEqual({ outcome: 'Passed', tests: [] })
       })
 
@@ -1796,8 +1652,7 @@ describe('ApexTestRunner', () => {
 
         // Act
         await fallbackSut.runTestMethods(
-          new Set<TestMethodId>(['TestClass.testMethod']),
-          ADDRESSES
+          new Set<TestMethodId>(['TestClass.testMethod'])
         )
 
         // Assert — identity, not just message equality
@@ -1826,8 +1681,7 @@ describe('ApexTestRunner', () => {
         // Act & Assert — the reporting error is not swallowed either
         await expect(
           fallbackSut.runTestMethods(
-            new Set<TestMethodId>(['TestClass.testMethod']),
-            ADDRESSES
+            new Set<TestMethodId>(['TestClass.testMethod'])
           )
         ).rejects.toBe(reportingError)
         expect(runTestAsynchronousMock).toHaveBeenCalledTimes(1)
@@ -1868,8 +1722,7 @@ describe('ApexTestRunner', () => {
           // than crash the process.
           await expect(
             fallbackSut.runTestMethods(
-              new Set<TestMethodId>(['TestClass.testMethod']),
-              ADDRESSES
+              new Set<TestMethodId>(['TestClass.testMethod'])
             )
           ).rejects.toBe(reportingError)
           expect(runTestAsynchronousMock).toHaveBeenCalledTimes(1)
@@ -1902,12 +1755,10 @@ describe('ApexTestRunner', () => {
 
         // Act
         await fallbackSut.runTestMethods(
-          new Set<TestMethodId>(['TestClass.testMethod']),
-          ADDRESSES
+          new Set<TestMethodId>(['TestClass.testMethod'])
         )
         await fallbackSut.runTestMethods(
-          new Set<TestMethodId>(['TestClass.testMethod']),
-          ADDRESSES
+          new Set<TestMethodId>(['TestClass.testMethod'])
         )
 
         // Assert — one synchronous attempt total, two asynchronous ones
@@ -1931,12 +1782,10 @@ describe('ApexTestRunner', () => {
 
         // Act
         await fallbackSut.runTestMethods(
-          new Set<TestMethodId>(['TestClass.testMethod']),
-          ADDRESSES
+          new Set<TestMethodId>(['TestClass.testMethod'])
         )
         await fallbackSut.runTestMethods(
-          new Set<TestMethodId>(['TestClass.testMethod']),
-          ADDRESSES
+          new Set<TestMethodId>(['TestClass.testMethod'])
         )
 
         // Assert — one synchronous attempt total, two asynchronous ones
@@ -1959,12 +1808,10 @@ describe('ApexTestRunner', () => {
 
         // Act
         await fallbackSut.runTestMethods(
-          new Set<TestMethodId>(['TestClass.testMethod']),
-          ADDRESSES
+          new Set<TestMethodId>(['TestClass.testMethod'])
         )
         await fallbackSut.runTestMethods(
-          new Set<TestMethodId>(['TestClass.testMethod']),
-          ADDRESSES
+          new Set<TestMethodId>(['TestClass.testMethod'])
         )
 
         // Assert — both calls still attempt the synchronous transport first

@@ -153,6 +153,24 @@ describe('apex mutation flow run (NUT)', () => {
     expect(sut.warn).not.toHaveBeenCalled()
   })
 
+  it('Given every mutant failing to compile, When run, Then the score is null and the n/a line is logged', async () => {
+    // Arrange
+    testBed.evaluate.mockResolvedValue({
+      kind: 'not-compilable',
+      detail: 'refused',
+    })
+    const sut = command()
+
+    // Act
+    const result = await sut.run()
+
+    // Assert
+    expect(result).toEqual({ score: null })
+    expect(sut.log).toHaveBeenCalledWith(
+      'Mutation score: n/a (no mutant was scored)'
+    )
+  })
+
   it('Given a dry run, When run, Then the report is written and the org is never prepared', async () => {
     // Act
     const result = await command({ 'dry-run': true }).run()

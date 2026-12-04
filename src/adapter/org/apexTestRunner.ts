@@ -10,10 +10,7 @@ import {
   TestService,
 } from '@salesforce/apex-node'
 import { Connection } from '@salesforce/core'
-import {
-  type BaselineCompileFailure,
-  UnresolvedTestClassError,
-} from '../../port/mutationTestBed.js'
+import type { BaselineCompileFailure } from '../../port/mutationTestBed.js'
 import type { CoverageStrategy } from '../../service/coverageStrategy.js'
 import type {
   ApexClassCoverage,
@@ -22,7 +19,6 @@ import type {
   ApexTestRunResult,
 } from '../../type/ApexTestRunResult.js'
 import type { FlowTestRunResult } from '../../type/FlowTestRunResult.js'
-import type { TestClassResolutions } from '../../type/TestClassResolution.js'
 import {
   qualifyTestMethod,
   type TestMethodId,
@@ -230,24 +226,12 @@ const normalizeSyncCompileFailure = (testResult: TestResult): TestResult => {
 }
 
 // module-local, not exported — keeps the class's public surface unchanged.
-// Every enqueue addresses a class by `className`: the baseline with the
-// user's own spelling, the per-mutant run with the resolved qualified name,
-// FlowTests with `FlowTesting.<flow>`. The test API documents `className` as
-// namespace prefix + `.` + name, bare when the class has no namespace, and
-// the request has no `namespace` field.
-type MethodTests = { className: string; testMethods: string[] }[]
-type TestItems = { className: string; testMethods?: string[] }[]
-
-const addressOf = (
-  classId: string,
-  resolutions: TestClassResolutions
-): string => {
-  const resolution = resolutions.get(classId)
-  if (resolution === undefined) {
-    throw new UnresolvedTestClassError(classId)
-  }
-  return resolution.displayName
-}
+// The baseline enqueue passes the user's own spelling (which the vendor
+// accepts: TestItem.className is documented as "Should include namespace if
+// needed"); the per-mutant re-run passes the org Id the run already
+// resolved.
+type MethodTests = { classId: string; testMethods: string[] }[]
+type TestItems = { className: string; testMethods?: string[] }[] | MethodTests
 
 // Named for the caller's intent rather than the vendor payload's inverted
 // `skipCodeCoverage` field, so a call site reads as what it asks for, not as
@@ -378,16 +362,9 @@ export class ApexTestRunner {
   }
 
   public async runTestMethods(
-    testMethods: ReadonlySet<TestMethodId>,
-    resolutions: TestClassResolutions
+    testMethods: ReadonlySet<TestMethodId>
   ): Promise<ApexTestRunResult> {
-    // every group is addressed before any transport call, so a miss sends nothing
-    const tests: MethodTests = toTestItems(testMethods).map(
-      ({ classId, testMethods: methods }) => ({
-        className: addressOf(classId, resolutions),
-        testMethods: methods,
-      })
-    )
+    const tests = toTestItems(testMethods)
     const testRun = this.runsClassByClass(tests, testMethods)
       ? await this.runClassByClass(tests)
       : await this.runTests(tests, WITHOUT_COVERAGE)

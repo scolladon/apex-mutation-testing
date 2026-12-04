@@ -6,10 +6,7 @@ import {
 import type { ApexSettingsRepository } from '../../../../src/adapter/org/apexSettingsRepository.js'
 import type { ApexTestRunner } from '../../../../src/adapter/org/apexTestRunner.js'
 import { OrgMutationTestBed } from '../../../../src/adapter/org/orgMutationTestBed.js'
-import {
-  CompilationCheckFailedError,
-  UnresolvedTestClassError,
-} from '../../../../src/port/mutationTestBed.js'
+import { CompilationCheckFailedError } from '../../../../src/port/mutationTestBed.js'
 import {
   AggregateCoverageStrategy,
   PerTestCoverageStrategy,
@@ -17,7 +14,6 @@ import {
 import { timeExecution } from '../../../../src/service/timeUtils.js'
 import type { ApexClass } from '../../../../src/type/ApexClass.js'
 import type { ApexTestRunResult } from '../../../../src/type/ApexTestRunResult.js'
-import type { TestClassResolutions } from '../../../../src/type/TestClassResolution.js'
 
 vi.mock('../../../../src/service/timeUtils.js')
 
@@ -34,16 +30,6 @@ const TARGET_CLASS_ID = '01pjV000000EE9ZQAW'
 // join on the resolved class's Id rather than one that would pass no matter
 // which classId a coverage row carries.
 const FOREIGN_CLASS_ID = '01pjV000000EE9bQAG'
-const RESOLUTIONS: TestClassResolutions = new Map([
-  [
-    FOREIGN_CLASS_ID,
-    {
-      classId: FOREIGN_CLASS_ID,
-      displayName: 'namespaced.MutationTest',
-      lookupKeys: ['mutationtest', 'namespaced.mutationtest'],
-    },
-  ],
-])
 
 const baselineTestResult = {
   outcome: 'Passed',
@@ -105,12 +91,7 @@ describe('OrgMutationTestBed', () => {
       const { hooks, calls } = recordingHooks()
 
       // Act
-      const result = await sut.prepare(
-        mockOriginal,
-        ['TestClassTest'],
-        RESOLUTIONS,
-        hooks
-      )
+      const result = await sut.prepare(mockOriginal, ['TestClassTest'], hooks)
 
       // Assert
       expect(calls).toEqual(['onVerifying', 'onVerified', 'onBaselineStarting'])
@@ -138,7 +119,7 @@ describe('OrgMutationTestBed', () => {
       }
 
       // Act
-      await sut.prepare(resolvedClass, ['MutationTestTest'], RESOLUTIONS, hooks)
+      await sut.prepare(resolvedClass, ['MutationTestTest'], hooks)
 
       // Assert — pinned through the public surface rather than reaching
       // into the private targetClassId field: a coverage row carrying the
@@ -188,12 +169,7 @@ describe('OrgMutationTestBed', () => {
       const { hooks } = recordingHooks()
 
       // Act
-      const result = await sut.prepare(
-        mockOriginal,
-        ['TestClassTest'],
-        RESOLUTIONS,
-        hooks
-      )
+      const result = await sut.prepare(mockOriginal, ['TestClassTest'], hooks)
 
       // Assert
       expect(runner.getTestMethodsPerLines).toHaveBeenCalledWith(
@@ -211,7 +187,7 @@ describe('OrgMutationTestBed', () => {
 
       // Act & Assert
       const caught = await sut
-        .prepare(mockOriginal, ['TestClassTest'], RESOLUTIONS, hooks)
+        .prepare(mockOriginal, ['TestClassTest'], hooks)
         .catch((error: unknown) => error)
       expect(caught).toBeInstanceOf(CompilationCheckFailedError)
       expect((caught as CompilationCheckFailedError).reason).toBe(reason)
@@ -226,7 +202,7 @@ describe('OrgMutationTestBed', () => {
 
       // Act & Assert
       const caught = await sut
-        .prepare(mockOriginal, ['TestClassTest'], RESOLUTIONS, hooks)
+        .prepare(mockOriginal, ['TestClassTest'], hooks)
         .catch((error: unknown) => error)
       expect(caught).toBeInstanceOf(CompilationCheckFailedError)
       expect((caught as CompilationCheckFailedError).reason.message).toBe(
@@ -245,12 +221,7 @@ describe('OrgMutationTestBed', () => {
       const { hooks } = recordingHooks()
 
       // Act
-      const preparing = sut.prepare(
-        mockOriginal,
-        ['TestClassTest'],
-        RESOLUTIONS,
-        hooks
-      )
+      const preparing = sut.prepare(mockOriginal, ['TestClassTest'], hooks)
       await Promise.resolve()
 
       // Assert
@@ -286,7 +257,7 @@ describe('OrgMutationTestBed', () => {
       try {
         // Act
         const caught = await failingSettingsSut
-          .prepare(mockOriginal, ['TestClassTest'], RESOLUTIONS, hooks)
+          .prepare(mockOriginal, ['TestClassTest'], hooks)
           .catch((error: unknown) => error)
         await new Promise(resolve => setImmediate(resolve))
 
@@ -308,7 +279,7 @@ describe('OrgMutationTestBed', () => {
 
       // Act & Assert
       await expect(
-        sut.prepare(mockOriginal, ['TestClassTest'], RESOLUTIONS, hooks)
+        sut.prepare(mockOriginal, ['TestClassTest'], hooks)
       ).rejects.toThrow('settings boom')
       expect(calls).toEqual(['onVerifying', 'onVerified'])
       expect(runner.getTestMethodsPerLines).not.toHaveBeenCalled()
@@ -319,7 +290,7 @@ describe('OrgMutationTestBed', () => {
     it('Given the mutant deploy rejects with DeploymentFailedError, When evaluate runs, Then it resolves to a not-compilable verdict without running tests', async () => {
       // Arrange
       const { hooks } = recordingHooks()
-      await sut.prepare(mockOriginal, ['TestClassTest'], RESOLUTIONS, hooks)
+      await sut.prepare(mockOriginal, ['TestClassTest'], hooks)
       const deployError = new DeploymentFailedError(
         'Deployment failed:\n[classes/Mutation.cls:10:9] Expression cannot be a statement.'
       )
@@ -340,7 +311,7 @@ describe('OrgMutationTestBed', () => {
     it('Given the mutant deploy rejects with a PollTimeoutError, When evaluate runs, Then the error is rethrown by identity', async () => {
       // Arrange
       const { hooks } = recordingHooks()
-      await sut.prepare(mockOriginal, ['TestClassTest'], RESOLUTIONS, hooks)
+      await sut.prepare(mockOriginal, ['TestClassTest'], hooks)
       const timeoutError = new PollTimeoutError('req-1', 'Queued')
       deployer.deploy.mockRejectedValueOnce(timeoutError)
 
@@ -353,7 +324,7 @@ describe('OrgMutationTestBed', () => {
     it('Given the mutant deploy rejects with a plain Error, When evaluate runs, Then the error is rethrown by identity', async () => {
       // Arrange
       const { hooks } = recordingHooks()
-      await sut.prepare(mockOriginal, ['TestClassTest'], RESOLUTIONS, hooks)
+      await sut.prepare(mockOriginal, ['TestClassTest'], hooks)
       const runtimeError = new Error('network down')
       deployer.deploy.mockRejectedValueOnce(runtimeError)
 
@@ -371,7 +342,7 @@ describe('OrgMutationTestBed', () => {
       // plain Error would pass unchanged either way and prove nothing about
       // the try block's scope.
       const { hooks } = recordingHooks()
-      await sut.prepare(mockOriginal, ['TestClassTest'], RESOLUTIONS, hooks)
+      await sut.prepare(mockOriginal, ['TestClassTest'], hooks)
       const testRunError = new DeploymentFailedError('Deployment failed:\nboom')
       runner.runTestMethods.mockRejectedValueOnce(testRunError)
 
@@ -393,7 +364,7 @@ describe('OrgMutationTestBed', () => {
         ApiVersion: CLASS_API_VERSION,
         NamespacePrefix: 'acme',
       }
-      await sut.prepare(namespaced, ['TestClassTest'], RESOLUTIONS, hooks)
+      await sut.prepare(namespaced, ['TestClassTest'], hooks)
 
       // Act
       await sut.evaluate('mutated body', new Set(['a.b']))
@@ -407,40 +378,24 @@ describe('OrgMutationTestBed', () => {
       })
     })
 
-    it('Given a prepared run, When evaluate runs, Then the runner receives the run resolutions', async () => {
+    it('Given a prepared run, When evaluate runs, Then the runner receives only the tests', async () => {
       // Arrange
       const { hooks } = recordingHooks()
-      await sut.prepare(mockOriginal, ['TestClassTest'], RESOLUTIONS, hooks)
+      await sut.prepare(mockOriginal, ['TestClassTest'], hooks)
       const tests = new Set(['a.b'])
 
       // Act
       await sut.evaluate('mutated body', tests)
 
       // Assert
-      expect(runner.runTestMethods).toHaveBeenCalledWith(tests, RESOLUTIONS)
-      expect(runner.runTestMethods.mock.calls[0][1]).toBe(RESOLUTIONS)
-    })
-
-    it('Given the runner rejects with an unresolved class, When evaluate runs, Then the same instance is rethrown', async () => {
-      // Arrange
-      const { hooks } = recordingHooks()
-      await sut.prepare(mockOriginal, ['TestClassTest'], RESOLUTIONS, hooks)
-      const unresolved = new UnresolvedTestClassError('01pX')
-      runner.runTestMethods.mockRejectedValueOnce(unresolved)
-
-      // Act
-      const result = await sut
-        .evaluate('mutated body', new Set(['a.b']))
-        .catch((error: unknown) => error)
-
-      // Assert
-      expect(result).toBe(unresolved)
+      expect(runner.runTestMethods).toHaveBeenCalledWith(tests)
+      expect(runner.runTestMethods.mock.calls[0]).toHaveLength(1)
     })
 
     it('Given the mutant compiles and the tests run, When evaluate runs, Then it resolves to an executed verdict and deploys the mutated body under the original id', async () => {
       // Arrange
       const { hooks } = recordingHooks()
-      await sut.prepare(mockOriginal, ['TestClassTest'], RESOLUTIONS, hooks)
+      await sut.prepare(mockOriginal, ['TestClassTest'], hooks)
       const testResult = { outcome: 'Failed', tests: [] }
       runner.runTestMethods.mockResolvedValueOnce(testResult)
 
@@ -464,7 +419,7 @@ describe('OrgMutationTestBed', () => {
         // Arrange — naming a policy is what keeps the restore off the direct
         // compile and on a container route
         const { hooks } = recordingHooks()
-        await sut.prepare(mockOriginal, ['TestClassTest'], RESOLUTIONS, hooks)
+        await sut.prepare(mockOriginal, ['TestClassTest'], hooks)
         deployer.deploy.mockClear()
 
         // Act
@@ -481,7 +436,7 @@ describe('OrgMutationTestBed', () => {
     it('Given a restore the org refuses, When restore is called, Then that failure propagates untouched', async () => {
       // Arrange
       const { hooks } = recordingHooks()
-      await sut.prepare(mockOriginal, ['TestClassTest'], RESOLUTIONS, hooks)
+      await sut.prepare(mockOriginal, ['TestClassTest'], hooks)
       const failure = new Error('container boom')
       deployer.deploy.mockRejectedValueOnce(failure)
 

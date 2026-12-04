@@ -2,7 +2,7 @@ import { isOwnNamespace } from './orgTypeNames.js'
 
 export interface ApexClassCandidate {
   NamespacePrefix: string | null
-  ManageableState?: string | null
+  ManageableState: string | null
 }
 
 // Allowlist, not a denylist: any state Salesforce introduces later reads as
@@ -20,19 +20,12 @@ const MUTABLE_MANAGEABLE_STATES = new Set([
   'deprecatedEditable',
 ]) as ReadonlySet<string | null>
 
-// A reported state is judged by the allowlist alone, compared exactly and not
-// case-folded: ManageableState arrives from one field on one sObject, and
-// every spelling above was read back verbatim from a live org. An absent key
-// means the backend does not report ownership, so only source in the org's
-// own namespace counts as owned. Curried so `filter` can take it directly:
-// `filter` passes `(row, index)`, and a two-argument predicate would receive
-// the index as the namespace.
-export const isMutableIn =
-  (orgNamespace: string | null) =>
-  (row: ApexClassCandidate): boolean =>
-    row.ManageableState === undefined
-      ? isOwnNamespace(row.NamespacePrefix, orgNamespace)
-      : MUTABLE_MANAGEABLE_STATES.has(row.ManageableState)
+// The allowlist alone judges a row, compared exactly and not case-folded:
+// ManageableState arrives from one field on one sObject, and every spelling
+// above was read back verbatim from a live org. `null` is not a member, and a
+// missing key arrives as `undefined`, which `has` also answers false.
+export const isMutableApexClass = (row: ApexClassCandidate): boolean =>
+  MUTABLE_MANAGEABLE_STATES.has(row.ManageableState)
 
 export type TargetClassSelection<T> =
   | { kind: 'mutable'; candidate: T }
@@ -45,13 +38,12 @@ export type TargetClassSelection<T> =
 // rendered by the caller, which has the name and the rows.
 export const selectMutableClass = <T extends ApexClassCandidate>(
   candidates: readonly T[],
-  lookupOwner: string | null,
-  isMutable: (row: T) => boolean
+  lookupOwner: string | null
 ): TargetClassSelection<T> => {
   if (candidates.length === 0) {
     return { kind: 'not-found' }
   }
-  const mutable = candidates.filter(isMutable)
+  const mutable = candidates.filter(isMutableApexClass)
   if (mutable.length === 0) {
     return { kind: 'not-mutable', candidates: [...candidates] }
   }

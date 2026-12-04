@@ -336,6 +336,25 @@ describe('apex mutation flow run', () => {
       await expect(runWith({ threshold: 50 })).resolves.toEqual({ score: 50 })
     })
 
+    it('Given only CompileError mutants and a threshold, When run, Then it resolves with no score and logs the n/a line', async () => {
+      // Arrange
+      orchestratorRun.mockResolvedValue({
+        flowApiName: 'Account_After',
+        sourceXml: '<Flow/>',
+        testNames: [],
+        mutants: [statusMutant('CompileError'), statusMutant('CompileError')],
+      })
+
+      // Act
+      const result = await runWith({ threshold: 80 })
+
+      // Assert
+      expect(result).toEqual({ score: null })
+      expect(sut.log).toHaveBeenCalledWith(
+        'Mutation score: n/a (no mutant was scored)'
+      )
+    })
+
     it('Given an engine notice, When reported, Then it goes through the spinner', async () => {
       // Arrange
       await sut.run()

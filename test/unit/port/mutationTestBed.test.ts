@@ -2,7 +2,6 @@ import {
   CompilationCheckFailedError,
   RUN_TESTS,
   SKIP_TESTS,
-  UnresolvedTestClassError,
 } from '../../../src/port/mutationTestBed.js'
 
 describe('CompilationCheckFailedError', () => {
@@ -26,20 +25,5 @@ describe('RestorePolicy constants', () => {
   it('Given the two policy constants, When compared, Then they are distinct', () => {
     // Assert
     expect(RUN_TESTS).not.toBe(SKIP_TESTS)
-  })
-})
-
-describe('UnresolvedTestClassError', () => {
-  it('Given a class id, When constructed, Then it carries the id, a descriptive message and its name', () => {
-    // Arrange & Act
-    const sut = new UnresolvedTestClassError('01pjV000000EE9bQAG')
-
-    // Assert
-    expect(sut).toBeInstanceOf(Error)
-    expect(sut.classId).toBe('01pjV000000EE9bQAG')
-    expect(sut.message).toBe(
-      'test class 01pjV000000EE9bQAG has no resolution in this run'
-    )
-    expect(sut.name).toBe('UnresolvedTestClassError')
   })
 })

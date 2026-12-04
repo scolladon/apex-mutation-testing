@@ -2,6 +2,7 @@ import {
   APEX_TYPE,
   type ApexType,
   getDefaultValueForApexType,
+  listElementOf,
 } from '../../../src/type/ApexMethod.js'
 
 describe('getDefaultValueForApexType', () => {
@@ -43,6 +44,21 @@ describe('getDefaultValueForApexType', () => {
         apexType: APEX_TYPE.MAP,
         typeName: 'Map<String, Integer>',
         expected: 'new Map<String, Integer>()',
+      },
+      {
+        apexType: APEX_TYPE.LIST,
+        typeName: 'Id[]',
+        expected: 'new List<Id>()',
+      },
+      {
+        apexType: APEX_TYPE.LIST,
+        typeName: 'String[]',
+        expected: 'new List<String>()',
+      },
+      {
+        apexType: APEX_TYPE.LIST,
+        typeName: 'list<id>',
+        expected: 'new list<id>()',
       },
     ])(
       'Given $apexType type with typeName, When getting default value, Then returns new instance',
@@ -123,4 +139,25 @@ describe('getDefaultValueForApexType', () => {
       }
     )
   })
+})
+
+describe('listElementOf', () => {
+  it.each([
+    { typeName: 'Id[]', expected: 'Id' },
+    { typeName: 'List<Id>', expected: 'Id' },
+    { typeName: 'LIST<Id>', expected: 'Id' },
+    { typeName: 'list<list<id>>', expected: 'list<id>' },
+    { typeName: 'Set<Id>', expected: null },
+    { typeName: 'Map<Id,Account>', expected: null },
+    { typeName: 'String', expected: null },
+  ])(
+    'Given $typeName, When getting the list element, Then returns $expected',
+    ({ typeName, expected }) => {
+      // Arrange & Act
+      const result = listElementOf(typeName)
+
+      // Assert
+      expect(result).toBe(expected)
+    }
+  )
 })

@@ -40,7 +40,7 @@ Line ranges of the Flow's XML as retrieved from the org (e.g., 1-10, 42), which 
 
 # flags.threshold.summary
 
-Minimum mutation score (0-100) required for the command to succeed
+Minimum mutation score (0-100) required for the command to succeed; not applied when no mutant is scored
 
 # flags.report-dir.summary
 
@@ -187,6 +187,10 @@ Report has been generated at this location: %s
 # info.CommandSuccess
 
 Mutation score: %s%
+
+# info.NoMutationScore
+
+Mutation score: n/a (no mutant was scored)
 
 # info.EncourageSponsorship
 
