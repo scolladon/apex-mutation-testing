@@ -183,7 +183,7 @@ describe('astUtils', () => {
       const result = getEnclosingScope(ctx)
 
       // Assert
-      expect(result).toBe(CLASS_SCOPE)
+      expect(result).toBe('<class>')
     })
   })
 
