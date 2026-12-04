@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796385923294,
+  "lastUpdate": 1796397874738,
   "repoUrl": "https://github.com/scolladon/apex-mutation-testing",
   "entries": {
     "Memory Benchmark": [
@@ -3367,6 +3367,108 @@ window.BENCHMARK_DATA = {
             "name": "pipeline-apply-all-mutations",
             "value": 301.1631,
             "range": "±0.11%",
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "colladonsebastien@gmail.com",
+            "name": "Sebastien",
+            "username": "scolladon"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e74ac6c7caba5d0d53b9a98c38242ec355577f6f",
+          "message": "fix: stop wasted and free-kill unary and propagation mutants (#181)",
+          "timestamp": "2026-12-04T16:21:16+01:00",
+          "tree_id": "04154826a5b0dc6ef65651bfddd6badebaf6122d",
+          "url": "https://github.com/scolladon/apex-mutation-testing/commit/e74ac6c7caba5d0d53b9a98c38242ec355577f6f"
+        },
+        "date": 1796397874708,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "antlr-lex-small",
+            "value": 0.0777,
+            "range": "±0.29%",
+            "unit": "ms"
+          },
+          {
+            "name": "antlr-parse-small",
+            "value": 3.7849,
+            "range": "±2.21%",
+            "unit": "ms"
+          },
+          {
+            "name": "antlr-lex-medium",
+            "value": 0.3564,
+            "range": "±0.39%",
+            "unit": "ms"
+          },
+          {
+            "name": "antlr-parse-medium",
+            "value": 19.2112,
+            "range": "±1.49%",
+            "unit": "ms"
+          },
+          {
+            "name": "antlr-lex-large",
+            "value": 1.1636,
+            "range": "±1.01%",
+            "unit": "ms"
+          },
+          {
+            "name": "antlr-parse-large",
+            "value": 56.4246,
+            "range": "±1.05%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-small-compute-mutations",
+            "value": 5.3522,
+            "range": "±5.31%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-small-type-discovery",
+            "value": 3.9172,
+            "range": "±7.43%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-medium-compute-mutations",
+            "value": 24.7038,
+            "range": "±3.05%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-medium-type-discovery",
+            "value": 18.9374,
+            "range": "±4.46%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-large-compute-mutations",
+            "value": 71.7898,
+            "range": "±2.70%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-large-type-discovery",
+            "value": 60.7954,
+            "range": "±3.45%",
+            "unit": "ms"
+          },
+          {
+            "name": "pipeline-apply-all-mutations",
+            "value": 176.6778,
+            "range": "±2.66%",
             "unit": "ms"
           }
         ]
