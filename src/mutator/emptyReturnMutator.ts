@@ -26,7 +26,7 @@ const SKIP_TYPES: ReadonlySet<ApexType> = new Set([
 
 const SET_PREFIX = 'set<'
 const MAP_PREFIX = 'map<'
-const WHITESPACE = /\s+/g
+const WHITESPACE = /\s/g
 const NO_SPELLINGS: ReadonlySet<string> = new Set()
 
 // `.text` joins tokens without whitespace or comments, so an empty
