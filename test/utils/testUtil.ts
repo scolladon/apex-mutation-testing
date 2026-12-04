@@ -441,13 +441,7 @@ export const TestUtil = {
       stop: this.createToken(1, 30),
     } as unknown as ParserRuleContext
 
-    const methodCtx = Object.create(MethodDeclarationContext.prototype)
-    methodCtx.children = [
-      { text: 'void' },
-      { text: enclosingMethodName },
-      { text: '(' },
-      { text: ')' },
-    ]
+    const methodCtx = this.createEnclosingMethod(enclosingMethodName)
     Object.defineProperty(ctx, 'parent', {
       value: methodCtx,
       writable: true,
@@ -483,19 +477,33 @@ export const TestUtil = {
       getChild: (index: number) => (index === 0 ? methodCall : null),
     } as unknown as ParserRuleContext
 
-    const methodCtx = Object.create(MethodDeclarationContext.prototype)
-    methodCtx.children = [
-      { text: 'void' },
-      { text: enclosingMethodName },
-      { text: '(' },
-      { text: ')' },
-    ]
+    const methodCtx = this.createEnclosingMethod(enclosingMethodName)
     Object.defineProperty(ctx, 'parent', {
       value: methodCtx,
       writable: true,
       configurable: true,
     })
     return ctx
+  },
+
+  createEnclosingMethod(methodName: string): ParserRuleContext {
+    const methodCtx = Object.create(MethodDeclarationContext.prototype)
+    methodCtx.children = [
+      { text: 'void' },
+      { text: methodName },
+      { text: '(' },
+      { text: ')' },
+    ]
+    methodCtx.id = () => ({ text: methodName })
+    methodCtx.formalParameters = () => ({
+      formalParameterList: () => undefined,
+    })
+    return methodCtx
+  },
+
+  // The variable-scope key TypeRegistry is queried with for a no-arg method.
+  methodScope(methodName: string): string {
+    return methodName
   },
 
   setParent(child: ParserRuleContext, parent: ParserRuleContext): void {

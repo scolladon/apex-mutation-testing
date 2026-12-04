@@ -140,13 +140,7 @@ describe('astUtils', () => {
         children: [{ text: 'obj' }, { text: '.' }, dotMethodCall],
       } as unknown as ParserRuleContext
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       TestUtil.setParent(ctx as ParserRuleContext, methodCtx)
 
       // Act
@@ -242,13 +236,7 @@ describe('astUtils', () => {
         children: [{ text: 'obj' }, { text: '.' }, dotMethodCall],
       } as unknown as ParserRuleContext
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       TestUtil.setParent(ctx as ParserRuleContext, methodCtx)
 
       // Act
@@ -278,13 +266,7 @@ describe('astUtils', () => {
         children: [{ text: 'obj' }, dotMethodCall],
       } as unknown as ParserRuleContext
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       TestUtil.setParent(ctx as ParserRuleContext, methodCtx)
 
       // Act
@@ -317,13 +299,7 @@ describe('astUtils', () => {
         ],
       } as unknown as ParserRuleContext
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       TestUtil.setParent(ctx as ParserRuleContext, methodCtx)
 
       // Act
@@ -377,13 +353,7 @@ describe('astUtils', () => {
         children: [{ text: 'obj' }, { text: '.' }, dotMethodCall],
       } as unknown as ParserRuleContext
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       TestUtil.setParent(ctx as ParserRuleContext, methodCtx)
 
       // Act
@@ -426,13 +396,7 @@ describe('astUtils', () => {
         children: [{ text: 'obj' }, { text: '.' }, dotMethodCall],
       } as unknown as ParserRuleContext
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       TestUtil.setParent(ctx as ParserRuleContext, methodCtx)
 
       // Act
@@ -469,13 +433,7 @@ describe('astUtils', () => {
         children: [{ text: 'obj' }, { text: '.' }, dotMethodCall],
       } as unknown as ParserRuleContext
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       TestUtil.setParent(ctx as ParserRuleContext, methodCtx)
 
       // Act
@@ -671,7 +629,7 @@ describe('astUtils', () => {
     it('Given a variable known to typeRegistry, When called, Then returns its type', () => {
       // Arrange
       const variableScopes = new Map([
-        ['testMethod', new Map([['input', 'string']])],
+        [TestUtil.methodScope('testMethod'), new Map([['input', 'string']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         new Map(),

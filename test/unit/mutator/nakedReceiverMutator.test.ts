@@ -17,7 +17,7 @@ describe('NakedReceiverMutator', () => {
         type: APEX_TYPE.OBJECT,
       })
       const variableScopes = new Map([
-        ['testMethod', new Map([['account', 'account']])],
+        [TestUtil.methodScope('testMethod'), new Map([['account', 'account']])],
       ])
       const matchers: TypeMatcher[] = [
         {
@@ -62,7 +62,7 @@ describe('NakedReceiverMutator', () => {
         type: APEX_TYPE.STRING,
       })
       const variableScopes = new Map([
-        ['testMethod', new Map([['s', 'string']])],
+        [TestUtil.methodScope('testMethod'), new Map([['s', 'string']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         typeTable,
@@ -95,7 +95,7 @@ describe('NakedReceiverMutator', () => {
         type: APEX_TYPE.STRING,
       })
       const variableScopes = new Map([
-        ['testMethod', new Map([['num', 'integer']])],
+        [TestUtil.methodScope('testMethod'), new Map([['num', 'integer']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         typeTable,
@@ -138,7 +138,7 @@ describe('NakedReceiverMutator', () => {
     it('Then should not create any mutations', () => {
       // Arrange
       const variableScopes = new Map([
-        ['testMethod', new Map([['account', 'account']])],
+        [TestUtil.methodScope('testMethod'), new Map([['account', 'account']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         new Map(),
@@ -261,7 +261,7 @@ describe('NakedReceiverMutator', () => {
         type: APEX_TYPE.INTEGER,
       })
       const variableScopes = new Map([
-        ['testMethod', new Map([['num', 'integer']])],
+        [TestUtil.methodScope('testMethod'), new Map([['num', 'integer']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         typeTable,
@@ -294,7 +294,7 @@ describe('NakedReceiverMutator', () => {
         type: APEX_TYPE.STRING,
       })
       const variableScopes = new Map([
-        ['methodA', new Map([['data', 'string']])],
+        [TestUtil.methodScope('methodA'), new Map([['data', 'string']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         typeTable,
@@ -326,7 +326,7 @@ describe('NakedReceiverMutator', () => {
         type: APEX_TYPE.STRING,
       })
       const variableScopes = new Map([
-        ['testMethod', new Map([['item', 'string']])],
+        [TestUtil.methodScope('testMethod'), new Map([['item', 'string']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         typeTable,

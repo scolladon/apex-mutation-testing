@@ -4,22 +4,10 @@ import {
   DotExpressionContext,
   IdPrimaryContext,
   LiteralPrimaryContext,
-  MethodDeclarationContext,
   ReturnStatementContext,
 } from 'apex-parser'
 import { UnaryOperatorInsertionMutator } from '../../../src/mutator/unaryOperatorInsertionMutator.js'
 import { TestUtil } from '../../utils/testUtil.js'
-
-function createMethodParent(methodName: string): ParserRuleContext {
-  const methodCtx = Object.create(MethodDeclarationContext.prototype)
-  methodCtx.children = [
-    { text: 'void' },
-    { text: methodName },
-    { text: '(' },
-    { text: ')' },
-  ]
-  return methodCtx
-}
 
 const createPrimaryExpression = (
   text: string,
@@ -142,11 +130,13 @@ describe('UnaryOperatorInsertionMutator', () => {
         // Arrange
         const typeRegistry = TestUtil.createTypeRegistry(
           new Map(),
-          new Map([['testMethod', new Map([['s', 'string']])]])
+          new Map([
+            [TestUtil.methodScope('testMethod'), new Map([['s', 'string']])],
+          ])
         )
         const sut = new UnaryOperatorInsertionMutator(typeRegistry)
         const ctx = createPrimaryExpression('s')
-        const methodCtx = createMethodParent('testMethod')
+        const methodCtx = TestUtil.createEnclosingMethod('testMethod')
         TestUtil.setParent(ctx, methodCtx)
 
         // Act
@@ -163,11 +153,16 @@ describe('UnaryOperatorInsertionMutator', () => {
         // resolves to Boolean (non-numeric), mutations are suppressed.
         const typeRegistry = TestUtil.createTypeRegistry(
           new Map(),
-          new Map([['testMethod', new Map([['flag', 'boolean']])]])
+          new Map([
+            [
+              TestUtil.methodScope('testMethod'),
+              new Map([['flag', 'boolean']]),
+            ],
+          ])
         )
         const sut = new UnaryOperatorInsertionMutator(typeRegistry)
         const ctx = createPrimaryExpression('flag')
-        const methodCtx = createMethodParent('testMethod')
+        const methodCtx = TestUtil.createEnclosingMethod('testMethod')
         TestUtil.setParent(ctx, methodCtx)
 
         // Act
@@ -188,7 +183,7 @@ describe('UnaryOperatorInsertionMutator', () => {
         // Original: guard is false → skips body → creates 4 mutations.
         const sut = new UnaryOperatorInsertionMutator() // no typeRegistry
         const ctx = createPrimaryExpression('counter')
-        const methodCtx = createMethodParent('testMethod')
+        const methodCtx = TestUtil.createEnclosingMethod('testMethod')
         TestUtil.setParent(ctx, methodCtx)
 
         // Act
@@ -210,11 +205,16 @@ describe('UnaryOperatorInsertionMutator', () => {
         // the mutant would unconditionally return early even for unresolved variables → 0 mutations.
         const typeRegistry = TestUtil.createTypeRegistry(
           new Map(),
-          new Map([['testMethod', new Map([['knownVar', 'string']])]])
+          new Map([
+            [
+              TestUtil.methodScope('testMethod'),
+              new Map([['knownVar', 'string']]),
+            ],
+          ])
         )
         const sut = new UnaryOperatorInsertionMutator(typeRegistry)
         const ctx = createPrimaryExpression('unknownVar')
-        const methodCtx = createMethodParent('testMethod')
+        const methodCtx = TestUtil.createEnclosingMethod('testMethod')
         TestUtil.setParent(ctx, methodCtx)
 
         // Act
@@ -257,11 +257,13 @@ describe('UnaryOperatorInsertionMutator', () => {
           // Arrange
           const typeRegistry = TestUtil.createTypeRegistry(
             new Map(),
-            new Map([['testMethod', new Map([['x', typeName]])]])
+            new Map([
+              [TestUtil.methodScope('testMethod'), new Map([['x', typeName]])],
+            ])
           )
           const sut = new UnaryOperatorInsertionMutator(typeRegistry)
           const ctx = createPrimaryExpression('x')
-          const methodCtx = createMethodParent('testMethod')
+          const methodCtx = TestUtil.createEnclosingMethod('testMethod')
           TestUtil.setParent(ctx, methodCtx)
 
           // Act
@@ -281,7 +283,7 @@ describe('UnaryOperatorInsertionMutator', () => {
         const typeRegistry = TestUtil.createTypeRegistry()
         const sut = new UnaryOperatorInsertionMutator(typeRegistry)
         const ctx = createPrimaryExpression('unknown')
-        const methodCtx = createMethodParent('testMethod')
+        const methodCtx = TestUtil.createEnclosingMethod('testMethod')
         TestUtil.setParent(ctx, methodCtx)
 
         // Act

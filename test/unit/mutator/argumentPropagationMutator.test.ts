@@ -3,7 +3,6 @@ import {
   DotExpressionContext,
   DotMethodCallContext,
   MethodCallExpressionContext,
-  MethodDeclarationContext,
 } from 'apex-parser'
 import { ArgumentPropagationMutator } from '../../../src/mutator/argumentPropagationMutator.js'
 import { APEX_TYPE, type ApexMethod } from '../../../src/type/ApexMethod.js'
@@ -21,7 +20,7 @@ describe('ArgumentPropagationMutator', () => {
         type: APEX_TYPE.STRING,
       })
       const variableScopes = new Map([
-        ['testMethod', new Map([['input', 'string']])],
+        [TestUtil.methodScope('testMethod'), new Map([['input', 'string']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         typeTable,
@@ -59,7 +58,7 @@ describe('ArgumentPropagationMutator', () => {
         type: APEX_TYPE.STRING,
       })
       const variableScopes = new Map([
-        ['testMethod', new Map([['count', 'integer']])],
+        [TestUtil.methodScope('testMethod'), new Map([['count', 'integer']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         typeTable,
@@ -125,7 +124,7 @@ describe('ArgumentPropagationMutator', () => {
       })
       const variableScopes = new Map([
         [
-          'testMethod',
+          TestUtil.methodScope('testMethod'),
           new Map([
             ['x', 'integer'],
             ['y', 'string'],
@@ -190,7 +189,7 @@ describe('ArgumentPropagationMutator', () => {
         type: APEX_TYPE.STRING,
       })
       const variableScopes = new Map([
-        ['testMethod', new Map([['input', 'string']])],
+        [TestUtil.methodScope('testMethod'), new Map([['input', 'string']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         typeTable,
@@ -400,13 +399,7 @@ describe('ArgumentPropagationMutator', () => {
         getChild: () => nonPrcChild,
       } as unknown as ParserRuleContext
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       Object.defineProperty(ctx, 'parent', {
         value: methodCtx,
         writable: true,
@@ -467,7 +460,7 @@ describe('ArgumentPropagationMutator', () => {
         type: APEX_TYPE.STRING,
       })
       const variableScopes = new Map([
-        ['methodA', new Map([['input', 'string']])],
+        [TestUtil.methodScope('methodA'), new Map([['input', 'string']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         typeTable,
@@ -749,13 +742,7 @@ describe('ArgumentPropagationMutator', () => {
         getChild: () => methodCall,
       } as unknown as ParserRuleContext
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       Object.defineProperty(ctx, 'parent', {
         value: methodCtx,
         writable: true,
@@ -830,13 +817,7 @@ describe('ArgumentPropagationMutator', () => {
         getChild: () => methodCall,
       } as unknown as ParserRuleContext
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       Object.defineProperty(ctx, 'parent', {
         value: methodCtx,
         writable: true,
