@@ -513,4 +513,28 @@ describe('apex.mutation.test.run message bundle', () => {
       "No mutations could be generated for 'PersonDataService'. 63 line(s) are eligible but no enabled mutator matched them. Widen --include-mutators or drop --exclude-mutators."
     )
   })
+
+  it('Given no scored mutant, When the score line is rendered, Then the exact shipped sentence is produced', () => {
+    // Arrange
+    const sut = messages
+
+    // Act
+    const line = sut.getMessage('info.NoMutationScore')
+
+    // Assert
+    expect(line).toBe('Mutation score: n/a (no mutant was scored)')
+  })
+
+  it('Given the threshold flag, When its summary is rendered, Then it states the threshold is not applied without a scored mutant', () => {
+    // Arrange
+    const sut = messages
+
+    // Act
+    const summary = sut.getMessage('flags.threshold.summary')
+
+    // Assert
+    expect(summary).toBe(
+      'Minimum mutation score (0-100) required for the command to succeed; not applied when no mutant is scored'
+    )
+  })
 })

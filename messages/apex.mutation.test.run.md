@@ -60,6 +60,10 @@ Running dry run mutation testing for "%s" with test class(es) "%s"
 
 Mutation score: %s%
 
+# info.NoMutationScore
+
+Mutation score: n/a (no mutant was scored)
+
 # info.CommandFailure
 
 Failure
@@ -172,7 +176,7 @@ Test method names to exclude. Bare `methodName` applies to that method in every 
 
 # flags.threshold.summary
 
-Minimum mutation score (0-100) required for the command to succeed
+Minimum mutation score (0-100) required for the command to succeed; not applied when no mutant is scored
 
 # flags.config-file.summary
 

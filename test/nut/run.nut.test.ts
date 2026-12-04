@@ -1392,6 +1392,19 @@ describe('apex mutation test run NUT', () => {
         )
       })
 
+      it('Then neither requests a score line nor calculates a score', () => {
+        expect(mockMessages.getMessage).not.toHaveBeenCalledWith(
+          'info.NoMutationScore'
+        )
+        expect(mockMessages.getMessage).not.toHaveBeenCalledWith(
+          'info.CommandSuccess',
+          expect.anything()
+        )
+        const service = vi.mocked(MutationTestingService).mock.results[0]
+          .value as { calculateScore: Mock }
+        expect(service.calculateScore).not.toHaveBeenCalled()
+      })
+
       it('Then logs the running line using info.DryRunCommandIsRunning with the resolved perimeter', () => {
         expect(mockMessages.getMessage).toHaveBeenCalledWith(
           'info.DryRunCommandIsRunning',
@@ -1439,6 +1452,42 @@ describe('apex mutation test run NUT', () => {
       await expect(
         runCommand(['-c', 'MyClass', '-t', 'MyClassTest'], { threshold: 30 })
       ).resolves.not.toThrow()
+    })
+  })
+
+  describe('Given every mutant excluded from the score', () => {
+    it('When running with a threshold, Then logs the n/a line and resolves a null score', async () => {
+      // Arrange
+      mockClassWith(
+        MutationTestingService,
+        class {
+          process = vi.fn().mockResolvedValue({
+            sourceFile: 'MyClass',
+            sourceFileContent: 'class MyClass {}',
+            testFiles: ['MyClassTest'],
+            mutants: [{ status: 'RuntimeError' }],
+          } as never)
+          calculateScore = vi.fn().mockReturnValue(null)
+        }
+      )
+      mockMessages.getMessage.mockClear()
+      const cmd = buildCommand(['-c', 'MyClass', '-t', 'MyClassTest'], {
+        threshold: 80,
+      })
+
+      // Act
+      const sut = await cmd.run()
+
+      // Assert
+      expect(sut).toEqual({ score: null })
+      expect(mockMessages.getMessage).toHaveBeenCalledWith(
+        'info.NoMutationScore'
+      )
+      expect(mockMessages.getMessage).not.toHaveBeenCalledWith(
+        'info.CommandSuccess',
+        expect.anything()
+      )
+      expect(cmd.log).toHaveBeenCalledWith('mock message')
     })
   })
 
