@@ -3,7 +3,11 @@ import { TerminalNode } from 'antlr4ts/tree/index.js'
 import { ApexParserListener, ReturnStatementContext } from 'apex-parser'
 import { ApexMutation } from '../type/ApexMutation.js'
 import { TypeRegistry } from '../type/TypeRegistry.js'
-import { getEnclosingMethodName, getEnclosingScope } from './astUtils.js'
+import {
+  findAncestor,
+  getEnclosingMethodName,
+  getEnclosingScope,
+} from './astUtils.js'
 
 export class BaseListener implements ApexParserListener {
   // ApexParserListener's members are all optional, so a class declaring none of
@@ -28,16 +32,10 @@ export class BaseListener implements ApexParserListener {
   }
 
   protected isInsideReturnStatement(ctx: ParserRuleContext): boolean {
-    let current: ParserRuleContext | undefined = ctx.parent as
-      | ParserRuleContext
-      | undefined
-    while (current) {
-      if (current instanceof ReturnStatementContext) {
-        return true
-      }
-      current = current.parent as ParserRuleContext | undefined
-    }
-    return false
+    return (
+      findAncestor(ctx, node => node instanceof ReturnStatementContext) !==
+      undefined
+    )
   }
 
   protected createMutation(

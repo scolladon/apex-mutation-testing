@@ -43,33 +43,37 @@ interface DotMethodCallInfo {
   returnType: ResolvedType
 }
 
-export function getEnclosingMethodName(ctx: ParserRuleContext): string | null {
-  let current: ParserRuleContext | undefined = ctx.parent as
-    | ParserRuleContext
-    | undefined
-  while (current) {
-    if (current instanceof MethodDeclarationContext) {
-      // A methodDeclaration always has 4 children, so child 1 is present.
-      // Stryker disable next-line OptionalChaining: index 1 always exists.
-      return current.children?.[1]?.text ?? null
-    }
+export function findAncestor(
+  ctx: ParserRuleContext,
+  matches: (node: ParserRuleContext) => boolean
+): ParserRuleContext | undefined {
+  let current = ctx.parent as ParserRuleContext | undefined
+  while (current && !matches(current)) {
     current = current.parent as ParserRuleContext | undefined
   }
-  return null
+  return current ?? undefined
+}
+
+const isMethod = (node: ParserRuleContext): boolean =>
+  node instanceof MethodDeclarationContext
+
+const isMember = (node: ParserRuleContext): boolean =>
+  isMethod(node) || node instanceof ConstructorDeclarationContext
+
+export function getEnclosingMethodName(ctx: ParserRuleContext): string | null {
+  const method = findAncestor(ctx, isMethod)
+  // A methodDeclaration always has 4 children, so child 1 is present.
+  // Stryker disable next-line OptionalChaining: index 1 always exists.
+  return method?.children?.[1]?.text ?? null
 }
 
 export function getEnclosingScope(ctx: ParserRuleContext): string {
-  let current: ParserRuleContext | undefined = ctx.parent as
-    | ParserRuleContext
-    | undefined
-  while (current) {
-    if (current instanceof MethodDeclarationContext) {
-      return methodScopeKey(current)
-    }
-    if (current instanceof ConstructorDeclarationContext) {
-      return constructorScopeKey(current)
-    }
-    current = current.parent as ParserRuleContext | undefined
+  const member = findAncestor(ctx, isMember)
+  if (member instanceof MethodDeclarationContext) {
+    return methodScopeKey(member)
+  }
+  if (member instanceof ConstructorDeclarationContext) {
+    return constructorScopeKey(member)
   }
   return CLASS_SCOPE
 }
