@@ -3021,7 +3021,7 @@ describe('MutationTestingService', () => {
         {
           description: 'with no mutants',
           mutants: [],
-          expectedScore: 0,
+          expectedScore: null,
         },
         {
           description: 'with compile errors excluded from score',
@@ -3035,7 +3035,7 @@ describe('MutationTestingService', () => {
         {
           description: 'with only compile errors',
           mutants: [{ status: 'CompileError' }, { status: 'CompileError' }],
-          expectedScore: 0,
+          expectedScore: null,
         },
         {
           description: 'with runtime errors left out of the score',
@@ -3047,9 +3047,9 @@ describe('MutationTestingService', () => {
           expectedScore: 50,
         },
         {
-          description: 'with only runtime errors scoring 0',
+          description: 'with only runtime errors',
           mutants: [{ status: 'RuntimeError' }, { status: 'RuntimeError' }],
-          expectedScore: 0,
+          expectedScore: null,
         },
         {
           description: 'with mixed compile and runtime errors',
@@ -3734,7 +3734,7 @@ describe('MutationTestingService', () => {
         )
       })
 
-      it('Given every evaluation rejects with a transport failure, When scoring the campaign, Then the score is 0 and not 100', async () => {
+      it('Given every evaluation rejects with a transport failure, When scoring the campaign, Then there is no score', async () => {
         // Arrange
         mockClassWith(
           MutantGenerator,
@@ -3762,7 +3762,7 @@ describe('MutationTestingService', () => {
 
         // Assert
         expect(result.mutants[0].status).toBe('RuntimeError')
-        expect(sut.calculateScore(result)).toBe(0)
+        expect(sut.calculateScore(result)).toBeNull()
       })
     })
 

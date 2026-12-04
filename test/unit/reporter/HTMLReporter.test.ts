@@ -515,6 +515,61 @@ describe('HTMLReporter', () => {
       expect('testFiles' in report).toBe(false)
     })
 
+    it('Then embeds every excluded mutant with its status and no score when nothing was scored', async () => {
+      // Arrange
+      const location = {
+        start: { line: 1, column: 0 },
+        end: { line: 1, column: 10 },
+      }
+      const nothingScored: ApexMutationTestResult = {
+        sourceFile: 'TestClass',
+        sourceFileContent: 'public class TestClass {}',
+        testFiles: ['FooTest'],
+        testClassResolutions: resolutionsFor(['FooTest']),
+        mutants: [
+          {
+            id: '1',
+            mutatorName: 'IncrementMutator',
+            status: 'CompileError',
+            statusReason: 'Deployment failed: bad syntax',
+            location,
+            replacement: '--',
+            original: '++',
+          },
+          {
+            id: '2',
+            mutatorName: 'IncrementMutator',
+            status: 'Ignored',
+            statusReason: 'disabled by comment',
+            location,
+            replacement: '--',
+            original: '++',
+          },
+          {
+            id: '3',
+            mutatorName: 'IncrementMutator',
+            status: 'RuntimeError',
+            statusReason: 'socket hang up',
+            location,
+            replacement: '--',
+            original: '++',
+          },
+        ],
+      }
+
+      // Act
+      await sut.generateReport(nothingScored)
+
+      // Assert
+      const html = vi.mocked(writeFile).mock.calls[0][1] as string
+      const report = extractReport(html)
+      const statuses = Object.values(report.files).flatMap(file =>
+        file.mutants.map(embedded => embedded.status)
+      )
+      expect(statuses).toEqual(['CompileError', 'Ignored', 'RuntimeError'])
+      expect(JSON.stringify(report)).not.toMatch(/"(mutationScore|score)"/)
+    })
+
     it('Then does NOT create the output directory (caller pre-validates existence)', async () => {
       // The CLI flag has `exists: true`; HTMLReporter must not create paths
       // under the plugin's privilege which could exceed the caller's.

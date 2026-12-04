@@ -60,15 +60,21 @@ describe('calculateMutationScore', () => {
     ).toBe(100)
   })
 
-  it('Given only excluded statuses, When scored, Then the score is 0', () => {
+  it('Given only excluded statuses, When scored, Then there is no score', () => {
     // Act & Assert
     expect(
       calculateMutationScore(
         ['CompileError', 'RuntimeError'],
         FLOW_SCORE_POLICY
       )
-    ).toBe(0)
-    expect(calculateMutationScore([], APEX_SCORE_POLICY)).toBe(0)
+    ).toBeNull()
+    expect(calculateMutationScore([], APEX_SCORE_POLICY)).toBeNull()
+    expect(
+      calculateMutationScore(
+        ['CompileError', 'Ignored', 'RuntimeError'],
+        APEX_SCORE_POLICY
+      )
+    ).toBeNull()
   })
 
   it('Given a CompileError, When scored, Then it leaves the denominator under either policy', () => {

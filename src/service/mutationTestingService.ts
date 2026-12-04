@@ -332,7 +332,7 @@ export class MutationTestingService {
     return groups
   }
 
-  public calculateScore(mutationResult: ApexMutationTestResult) {
+  public calculateScore(mutationResult: ApexMutationTestResult): number | null {
     return calculateMutationScore(
       mutationResult.mutants.map(mutant => mutant.status),
       APEX_SCORE_POLICY
