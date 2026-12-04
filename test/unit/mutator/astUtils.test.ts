@@ -12,11 +12,13 @@ import {
 import {
   extractArguments,
   getEnclosingMethodName,
+  getEnclosingScope,
   resolveDotMethodCall,
   resolveExpressionType,
   sourceText,
 } from '../../../src/mutator/astUtils.js'
 import { APEX_TYPE, type ApexMethod } from '../../../src/type/ApexMethod.js'
+import { CLASS_SCOPE } from '../../../src/type/scopeKey.js'
 import { TestUtil } from '../../utils/testUtil.js'
 
 describe('astUtils', () => {
@@ -120,6 +122,47 @@ describe('astUtils', () => {
 
       // Assert — parent is not a MethodDeclarationContext, so must return null
       expect(result).toBeNull()
+    })
+  })
+
+  describe('getEnclosingScope', () => {
+    it('Given a context directly under a method, When called, Then returns the method scope', () => {
+      // Arrange
+      const methodCtx = TestUtil.createEnclosingMethod('foo')
+      const ctx = new ParserRuleContext()
+      TestUtil.setParent(ctx, methodCtx)
+
+      // Act
+      const result = getEnclosingScope(ctx)
+
+      // Assert
+      expect(result).toBe(TestUtil.methodScope('foo'))
+    })
+
+    it('Given a context nested two levels under a method, When called, Then returns the method scope', () => {
+      // Arrange
+      const methodCtx = TestUtil.createEnclosingMethod('foo')
+      const middle = new ParserRuleContext()
+      const ctx = new ParserRuleContext()
+      TestUtil.setParent(middle, methodCtx)
+      TestUtil.setParent(ctx, middle)
+
+      // Act
+      const result = getEnclosingScope(ctx)
+
+      // Assert
+      expect(result).toBe(TestUtil.methodScope('foo'))
+    })
+
+    it('Given a context without a member ancestor, When called, Then returns the class scope', () => {
+      // Arrange
+      const ctx = new ParserRuleContext()
+
+      // Act
+      const result = getEnclosingScope(ctx)
+
+      // Assert
+      expect(result).toBe(CLASS_SCOPE)
     })
   })
 

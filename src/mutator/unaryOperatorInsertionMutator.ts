@@ -31,11 +31,11 @@ export class UnaryOperatorInsertionMutator extends BaseListener {
 
     const text = primary.text
 
-    if (this.typeRegistry) {
-      const methodName = this.getEnclosingMethodName(ctx)
-      if (methodName && !this.typeRegistry.isNumericOperand(methodName, text)) {
-        return
-      }
+    if (
+      this.typeRegistry &&
+      !this.typeRegistry.isNumericOperand(this.getEnclosingScope(ctx), text)
+    ) {
+      return
     }
 
     // Both tokens are always present on a parsed context, so either connective
