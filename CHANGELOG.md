@@ -2,6 +2,13 @@
 
 <!-- markdownlint-disable MD024 -->
 
+## [2.1.3](https://github.com/scolladon/apex-mutation-testing/compare/v2.1.2...v2.1.3) (2026-12-04)
+
+
+### Bug Fixes
+
+* stop wasted and free-kill unary and propagation mutants ([#181](https://github.com/scolladon/apex-mutation-testing/issues/181)) ([e74ac6c](https://github.com/scolladon/apex-mutation-testing/commit/e74ac6c7caba5d0d53b9a98c38242ec355577f6f))
+
 ## [2.1.2](https://github.com/scolladon/apex-mutation-testing/compare/v2.1.1...v2.1.2) (2026-12-04)
 
 
