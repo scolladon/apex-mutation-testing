@@ -97,6 +97,20 @@ describe('apex.mutation.flow.run message bundle', () => {
     ).toBe('Mutation score: 66.66666666666667%')
   })
 
+  it('Given no scored mutant, When the score line is rendered, Then it reads exactly like the Apex command', () => {
+    // Act & Assert
+    expect(messages.getMessage('info.NoMutationScore')).toBe(
+      'Mutation score: n/a (no mutant was scored)'
+    )
+  })
+
+  it('Given the threshold flag, When its summary is rendered, Then it states the threshold is not applied without a scored mutant', () => {
+    // Act & Assert
+    expect(messages.getMessage('flags.threshold.summary')).toBe(
+      'Minimum mutation score (0-100) required for the command to succeed; not applied when no mutant is scored'
+    )
+  })
+
   it('Given an unknown mutator name, When rendered, Then it reads exactly like the Apex command', () => {
     // Act & Assert
     expect(messages.getMessage('info.unknownMutatorName', ['Nope'])).toBe(
