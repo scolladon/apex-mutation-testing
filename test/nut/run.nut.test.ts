@@ -9,6 +9,7 @@ const mockMessages = vi.hoisted(() => ({
       'info.reasonNotFound': 'it could not be found on this org',
       'info.reasonNotAccessible': 'it is not accessible on this org',
       'info.reasonNoCoverage': 'it contributed no covered lines',
+      'info.NoMutationScore': 'Mutation score: n/a (no mutant was scored)',
       'info.syncTransportFallback': `Synchronous test execution is unavailable (${tokens?.[0]}). Falling back to the asynchronous transport.`,
     }
     return templates[key] ?? 'mock message'
@@ -1487,7 +1488,9 @@ describe('apex mutation test run NUT', () => {
         'info.CommandSuccess',
         expect.anything()
       )
-      expect(cmd.log).toHaveBeenCalledWith('mock message')
+      expect(cmd.log).toHaveBeenCalledWith(
+        'Mutation score: n/a (no mutant was scored)'
+      )
     })
   })
 
