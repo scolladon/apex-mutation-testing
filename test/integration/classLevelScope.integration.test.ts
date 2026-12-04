@@ -1,8 +1,10 @@
 import { ParseTreeWalker } from 'apex-parser'
+import { ArgumentPropagationMutator } from '../../src/mutator/argumentPropagationMutator.js'
 import { ArithmeticOperatorDeletionMutator } from '../../src/mutator/arithmeticOperatorDeletionMutator.js'
 import { ArithmeticOperatorMutator } from '../../src/mutator/arithmeticOperatorMutator.js'
 import type { BaseListener } from '../../src/mutator/baseListener.js'
 import { MutationListener } from '../../src/mutator/mutationListener.js'
+import { NakedReceiverMutator } from '../../src/mutator/nakedReceiverMutator.js'
 import { UnaryOperatorInsertionMutator } from '../../src/mutator/unaryOperatorInsertionMutator.js'
 import { TypeDiscoverer } from '../../src/service/typeDiscoverer.js'
 import { AliasTypeMatcher } from '../../src/service/typeMatcher.js'
@@ -115,6 +117,45 @@ describe('Class-level scope resolution', () => {
 
       // Assert
       expect(result.length).toBeGreaterThan(0)
+    })
+  })
+  const only = (name: string) => (code: string, line: number) =>
+    mutate(code, new Set([line]), r => [
+      new ArgumentPropagationMutator(r),
+      new NakedReceiverMutator(r),
+    ]).then(ms => ms.filter(m => m.mutationName === name))
+
+  describe('Given a field initializer calling a method with a same-typed field', () => {
+    it('When mutating, Then the argument replaces the call', async () => {
+      // Arrange
+      const code = `public class Sample {
+  static Integer seed = 1;
+  static Integer identity(Integer v) { return v; }
+  static Integer copy = identity(seed);
+}`
+
+      // Act
+      const result = await only('ArgumentPropagationMutator')(code, 4)
+
+      // Assert
+      expect(result.map(m => m.replacement)).toEqual(['seed'])
+    })
+  })
+
+  describe('Given a field initializer calling a same-typed method on a field receiver', () => {
+    it('When mutating, Then the receiver replaces the call', async () => {
+      // Arrange
+      const code = `public class Sample {
+  public static String toUpperCase() { return ''; }
+  static String raw = 'a';
+  static String upper = raw.toUpperCase();
+}`
+
+      // Act
+      const result = await only('NakedReceiverMutator')(code, 4)
+
+      // Assert
+      expect(result.map(m => m.replacement)).toEqual(['raw'])
     })
   })
 })

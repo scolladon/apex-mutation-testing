@@ -20,7 +20,7 @@ export class NakedReceiverMutator extends BaseListener {
 
     const receiver = ctx.children![0]
     const receiverType = this.typeRegistry.resolveType(
-      info.enclosingMethod,
+      info.scope,
       receiver.text
     )
     if (!receiverType) {

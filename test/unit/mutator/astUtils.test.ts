@@ -192,7 +192,7 @@ describe('astUtils', () => {
       // Assert
       expect(result).not.toBeNull()
       expect(result!.methodName).toBe('transform')
-      expect(result!.enclosingMethod).toBe('testMethod')
+      expect(result!.scope).toBe('testMethod')
       expect(result!.returnType.apexType).toBe(APEX_TYPE.STRING)
     })
 
@@ -245,21 +245,6 @@ describe('astUtils', () => {
         writable: true,
         configurable: true,
       })
-      const ctx = {
-        children: [{ text: 'obj' }, { text: '.' }, dotMethodCall],
-      } as unknown as ParserRuleContext
-
-      // Act
-      const result = resolveDotMethodCall(ctx, typeRegistry)
-
-      // Assert
-      expect(result).toBeNull()
-    })
-
-    it('Given no enclosing method, When called, Then returns null', () => {
-      // Arrange
-      const typeRegistry = TestUtil.createTypeRegistry()
-      const dotMethodCall = TestUtil.createDotMethodCallCtx('transform')
       const ctx = {
         children: [{ text: 'obj' }, { text: '.' }, dotMethodCall],
       } as unknown as ParserRuleContext
@@ -353,12 +338,8 @@ describe('astUtils', () => {
       expect(result!.methodName).toBe('transform')
     })
 
-    it('Given no enclosing method but typeRegistry knows the method, When called, Then returns null', () => {
+    it('Given no enclosing method but typeRegistry knows the method, When called, Then returns info scoped to the class', () => {
       // Arrange
-      // Kills `!enclosingMethod → false` mutant.
-      // With the mutant, the guard is skipped. resolveType(null, 'transform()') still resolves
-      // to STRING (methodName in typeTable). Returns non-null info instead of null.
-      // With original `!enclosingMethod`: null is falsy → returns null (correct).
       const typeTable = new Map<string, ApexMethod>()
       typeTable.set('transform', {
         returnType: 'String',
@@ -371,13 +352,14 @@ describe('astUtils', () => {
       const ctx = {
         children: [{ text: 'obj' }, { text: '.' }, dotMethodCall],
       } as unknown as ParserRuleContext
-      // No parent — getEnclosingMethodName returns null
 
       // Act
       const result = resolveDotMethodCall(ctx, typeRegistry)
 
-      // Assert — no enclosing method means we cannot resolve context → must return null
-      expect(result).toBeNull()
+      // Assert
+      expect(result).not.toBeNull()
+      expect(result!.scope).toBe(CLASS_SCOPE)
+      expect(result!.returnType.apexType).toBe(APEX_TYPE.STRING)
     })
 
     it('Given a DotMethodCallContext with null children, When called, Then returns null', () => {

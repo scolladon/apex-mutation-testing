@@ -34,7 +34,7 @@ const BOOLEAN_LITERAL: ResolvedType = {
 interface DotMethodCallInfo {
   dotMethodCall: DotMethodCallContext
   methodName: string
-  enclosingMethod: string
+  scope: string
   returnType: ResolvedType
 }
 
@@ -78,15 +78,9 @@ export function resolveDotMethodCall(
   }
 
   const methodName = lastChild.children[0].text
-  const enclosingMethod = getEnclosingMethodName(ctx)
-  if (!enclosingMethod) {
-    return null
-  }
+  const scope = getEnclosingScope(ctx)
 
-  const returnType = typeRegistry.resolveType(
-    enclosingMethod,
-    `${methodName}()`
-  )
+  const returnType = typeRegistry.resolveType(scope, `${methodName}()`)
   if (!returnType) {
     return null
   }
@@ -94,7 +88,7 @@ export function resolveDotMethodCall(
   return {
     dotMethodCall: lastChild,
     methodName,
-    enclosingMethod,
+    scope,
     returnType,
   }
 }

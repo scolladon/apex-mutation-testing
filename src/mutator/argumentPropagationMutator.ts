@@ -32,13 +32,14 @@ export class ArgumentPropagationMutator extends BaseListener {
     }
 
     const methodName = methodCall.children[0].text
-    const enclosingMethod = this.getEnclosingMethodName(ctx)
-    if (!this.typeRegistry || !enclosingMethod) {
+    if (!this.typeRegistry) {
       return
     }
 
+    const scope = this.getEnclosingScope(ctx)
+
     const methodReturnType = this.typeRegistry.resolveType(
-      enclosingMethod,
+      scope,
       `${methodName}()`
     )
     if (!methodReturnType) {
@@ -53,12 +54,7 @@ export class ArgumentPropagationMutator extends BaseListener {
       return
     }
 
-    this.createMutationsForMatchingArgs(
-      ctx,
-      args,
-      methodReturnType,
-      enclosingMethod
-    )
+    this.createMutationsForMatchingArgs(ctx, args, methodReturnType, scope)
   }
 
   enterDotExpression(ctx: DotExpressionContext): void {
@@ -77,26 +73,17 @@ export class ArgumentPropagationMutator extends BaseListener {
       return
     }
 
-    this.createMutationsForMatchingArgs(
-      ctx,
-      args,
-      info.returnType,
-      info.enclosingMethod
-    )
+    this.createMutationsForMatchingArgs(ctx, args, info.returnType, info.scope)
   }
 
   private createMutationsForMatchingArgs(
     ctx: ParserRuleContext,
     args: ParserRuleContext[],
     returnType: ResolvedType,
-    enclosingMethod: string
+    scope: string
   ): void {
     for (const arg of args) {
-      const argType = resolveExpressionType(
-        arg.text,
-        enclosingMethod,
-        this.typeRegistry!
-      )
+      const argType = resolveExpressionType(arg.text, scope, this.typeRegistry!)
       if (argType && isSameType(argType, returnType)) {
         this.createMutationFromParserRuleContext(ctx, sourceText(arg))
       }
