@@ -12,11 +12,13 @@ import {
 import {
   extractArguments,
   getEnclosingMethodName,
+  getEnclosingScope,
   resolveDotMethodCall,
-  resolveExpressionApexType,
+  resolveExpressionType,
   sourceText,
 } from '../../../src/mutator/astUtils.js'
 import { APEX_TYPE, type ApexMethod } from '../../../src/type/ApexMethod.js'
+import { CLASS_SCOPE } from '../../../src/type/scopeKey.js'
 import { TestUtil } from '../../utils/testUtil.js'
 
 describe('astUtils', () => {
@@ -123,6 +125,68 @@ describe('astUtils', () => {
     })
   })
 
+  describe('getEnclosingScope', () => {
+    it('Given a context directly under a method, When called, Then returns the method scope', () => {
+      // Arrange
+      const methodCtx = TestUtil.createEnclosingMethod('foo')
+      const ctx = new ParserRuleContext()
+      TestUtil.setParent(ctx, methodCtx)
+
+      // Act
+      const result = getEnclosingScope(ctx)
+
+      // Assert
+      expect(result).toBe(TestUtil.methodScope('foo'))
+    })
+
+    it('Given a context nested two levels under a method, When called, Then returns the method scope', () => {
+      // Arrange
+      const methodCtx = TestUtil.createEnclosingMethod('foo')
+      const middle = new ParserRuleContext()
+      const ctx = new ParserRuleContext()
+      TestUtil.setParent(middle, methodCtx)
+      TestUtil.setParent(ctx, middle)
+
+      // Act
+      const result = getEnclosingScope(ctx)
+
+      // Assert
+      expect(result).toBe(TestUtil.methodScope('foo'))
+    })
+
+    it('Given a context inside a constructor, When called, Then returns the constructor scope', () => {
+      // Arrange
+      const source = 'Probe(Integer n) {}'
+      const constructorCtx = new ApexParser(
+        new CommonTokenStream(
+          new ApexLexer(new CaseInsensitiveInputStream('test', source))
+        )
+      )
+        .classBodyDeclaration()
+        .memberDeclaration()
+        ?.constructorDeclaration()
+      const ctx = new ParserRuleContext()
+      TestUtil.setParent(ctx, constructorCtx as ParserRuleContext)
+
+      // Act
+      const result = getEnclosingScope(ctx)
+
+      // Assert
+      expect(result).toBe('new probe(integer)')
+    })
+
+    it('Given a context without a member ancestor, When called, Then returns the class scope', () => {
+      // Arrange
+      const ctx = new ParserRuleContext()
+
+      // Act
+      const result = getEnclosingScope(ctx)
+
+      // Assert
+      expect(result).toBe('<class>')
+    })
+  })
+
   describe('resolveDotMethodCall', () => {
     it('Given a valid dot expression with known method, When called, Then returns DotMethodCallInfo', () => {
       // Arrange
@@ -140,13 +204,7 @@ describe('astUtils', () => {
         children: [{ text: 'obj' }, { text: '.' }, dotMethodCall],
       } as unknown as ParserRuleContext
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       TestUtil.setParent(ctx as ParserRuleContext, methodCtx)
 
       // Act
@@ -155,7 +213,7 @@ describe('astUtils', () => {
       // Assert
       expect(result).not.toBeNull()
       expect(result!.methodName).toBe('transform')
-      expect(result!.enclosingMethod).toBe('testMethod')
+      expect(result!.scope).toBe(TestUtil.methodScope('testMethod'))
       expect(result!.returnType.apexType).toBe(APEX_TYPE.STRING)
     })
 
@@ -219,21 +277,6 @@ describe('astUtils', () => {
       expect(result).toBeNull()
     })
 
-    it('Given no enclosing method, When called, Then returns null', () => {
-      // Arrange
-      const typeRegistry = TestUtil.createTypeRegistry()
-      const dotMethodCall = TestUtil.createDotMethodCallCtx('transform')
-      const ctx = {
-        children: [{ text: 'obj' }, { text: '.' }, dotMethodCall],
-      } as unknown as ParserRuleContext
-
-      // Act
-      const result = resolveDotMethodCall(ctx, typeRegistry)
-
-      // Assert
-      expect(result).toBeNull()
-    })
-
     it('Given a method not in typeTable, When called, Then returns null', () => {
       // Arrange
       const typeRegistry = TestUtil.createTypeRegistry()
@@ -242,13 +285,7 @@ describe('astUtils', () => {
         children: [{ text: 'obj' }, { text: '.' }, dotMethodCall],
       } as unknown as ParserRuleContext
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       TestUtil.setParent(ctx as ParserRuleContext, methodCtx)
 
       // Act
@@ -278,13 +315,7 @@ describe('astUtils', () => {
         children: [{ text: 'obj' }, dotMethodCall],
       } as unknown as ParserRuleContext
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       TestUtil.setParent(ctx as ParserRuleContext, methodCtx)
 
       // Act
@@ -317,13 +348,7 @@ describe('astUtils', () => {
         ],
       } as unknown as ParserRuleContext
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       TestUtil.setParent(ctx as ParserRuleContext, methodCtx)
 
       // Act
@@ -334,12 +359,8 @@ describe('astUtils', () => {
       expect(result!.methodName).toBe('transform')
     })
 
-    it('Given no enclosing method but typeRegistry knows the method, When called, Then returns null', () => {
+    it('Given no enclosing method but typeRegistry knows the method, When called, Then returns info scoped to the class', () => {
       // Arrange
-      // Kills `!enclosingMethod → false` mutant.
-      // With the mutant, the guard is skipped. resolveType(null, 'transform()') still resolves
-      // to STRING (methodName in typeTable). Returns non-null info instead of null.
-      // With original `!enclosingMethod`: null is falsy → returns null (correct).
       const typeTable = new Map<string, ApexMethod>()
       typeTable.set('transform', {
         returnType: 'String',
@@ -352,13 +373,14 @@ describe('astUtils', () => {
       const ctx = {
         children: [{ text: 'obj' }, { text: '.' }, dotMethodCall],
       } as unknown as ParserRuleContext
-      // No parent — getEnclosingMethodName returns null
 
       // Act
       const result = resolveDotMethodCall(ctx, typeRegistry)
 
-      // Assert — no enclosing method means we cannot resolve context → must return null
-      expect(result).toBeNull()
+      // Assert
+      expect(result).not.toBeNull()
+      expect(result!.scope).toBe(CLASS_SCOPE)
+      expect(result!.returnType.apexType).toBe(APEX_TYPE.STRING)
     })
 
     it('Given a DotMethodCallContext with null children, When called, Then returns null', () => {
@@ -377,13 +399,7 @@ describe('astUtils', () => {
         children: [{ text: 'obj' }, { text: '.' }, dotMethodCall],
       } as unknown as ParserRuleContext
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       TestUtil.setParent(ctx as ParserRuleContext, methodCtx)
 
       // Act
@@ -404,7 +420,7 @@ describe('astUtils', () => {
       // Actually the `|| → &&` mutant here changes: `!lastChild.children || lastChild.children.length < 3`
       //   to `!lastChild.children && lastChild.children.length < 3`.
       //   With non-null children (length=2): `false && 2 < 3 = false` → doesn't return early
-      //   → proceeds, methodName = children[0].text, enclosingMethod = 'testMethod',
+      //   → proceeds, methodName = children[0].text, scope = methodScope('testMethod'),
       //   resolveType = STRING → returns non-null. Test expects null → caught!
       const typeTable = new Map<string, ApexMethod>()
       typeTable.set('transform', {
@@ -426,13 +442,7 @@ describe('astUtils', () => {
         children: [{ text: 'obj' }, { text: '.' }, dotMethodCall],
       } as unknown as ParserRuleContext
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       TestUtil.setParent(ctx as ParserRuleContext, methodCtx)
 
       // Act
@@ -469,13 +479,7 @@ describe('astUtils', () => {
         children: [{ text: 'obj' }, { text: '.' }, dotMethodCall],
       } as unknown as ParserRuleContext
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       TestUtil.setParent(ctx as ParserRuleContext, methodCtx)
 
       // Act
@@ -552,16 +556,16 @@ describe('astUtils', () => {
     })
   })
 
-  describe('resolveExpressionApexType', () => {
+  describe('resolveExpressionType', () => {
     it('Given an integer literal, When called, Then returns INTEGER', () => {
       // Arrange
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType('42', 'testMethod', typeRegistry)
+      const result = resolveExpressionType('42', 'testMethod', typeRegistry)
 
       // Assert
-      expect(result).toBe(APEX_TYPE.INTEGER)
+      expect(result?.apexType).toBe(APEX_TYPE.INTEGER)
     })
 
     it('Given a long literal with uppercase suffix, When called, Then returns LONG', () => {
@@ -569,10 +573,10 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType('5L', 'testMethod', typeRegistry)
+      const result = resolveExpressionType('5L', 'testMethod', typeRegistry)
 
       // Assert
-      expect(result).toBe(APEX_TYPE.LONG)
+      expect(result?.apexType).toBe(APEX_TYPE.LONG)
     })
 
     it('Given a long literal with lowercase suffix, When called, Then returns LONG', () => {
@@ -580,10 +584,10 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType('5l', 'testMethod', typeRegistry)
+      const result = resolveExpressionType('5l', 'testMethod', typeRegistry)
 
       // Assert
-      expect(result).toBe(APEX_TYPE.LONG)
+      expect(result?.apexType).toBe(APEX_TYPE.LONG)
     })
 
     it('Given a decimal numeric literal, When called, Then returns DOUBLE', () => {
@@ -591,10 +595,10 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const sut = resolveExpressionApexType('3.14', 'testMethod', typeRegistry)
+      const sut = resolveExpressionType('3.14', 'testMethod', typeRegistry)
 
       // Assert
-      expect(sut).toBe(APEX_TYPE.DOUBLE)
+      expect(sut?.apexType).toBe(APEX_TYPE.DOUBLE)
     })
 
     it('Given a numeric literal with trailing zero decimal, When called, Then returns DOUBLE', () => {
@@ -602,10 +606,10 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const sut = resolveExpressionApexType('5.0', 'testMethod', typeRegistry)
+      const sut = resolveExpressionType('5.0', 'testMethod', typeRegistry)
 
       // Assert
-      expect(sut).toBe(APEX_TYPE.DOUBLE)
+      expect(sut?.apexType).toBe(APEX_TYPE.DOUBLE)
     })
 
     it('Given a string literal, When called, Then returns STRING', () => {
@@ -613,14 +617,14 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType(
+      const result = resolveExpressionType(
         "'hello'",
         'testMethod',
         typeRegistry
       )
 
       // Assert
-      expect(result).toBe(APEX_TYPE.STRING)
+      expect(result?.apexType).toBe(APEX_TYPE.STRING)
     })
 
     it('Given true, When called, Then returns BOOLEAN', () => {
@@ -628,14 +632,10 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType(
-        'true',
-        'testMethod',
-        typeRegistry
-      )
+      const result = resolveExpressionType('true', 'testMethod', typeRegistry)
 
       // Assert
-      expect(result).toBe(APEX_TYPE.BOOLEAN)
+      expect(result?.apexType).toBe(APEX_TYPE.BOOLEAN)
     })
 
     it('Given false, When called, Then returns BOOLEAN', () => {
@@ -643,14 +643,10 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType(
-        'false',
-        'testMethod',
-        typeRegistry
-      )
+      const result = resolveExpressionType('false', 'testMethod', typeRegistry)
 
       // Assert
-      expect(result).toBe(APEX_TYPE.BOOLEAN)
+      expect(result?.apexType).toBe(APEX_TYPE.BOOLEAN)
     })
 
     it('Given FALSE (case insensitive), When called, Then returns BOOLEAN', () => {
@@ -658,20 +654,16 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType(
-        'FALSE',
-        'testMethod',
-        typeRegistry
-      )
+      const result = resolveExpressionType('FALSE', 'testMethod', typeRegistry)
 
       // Assert
-      expect(result).toBe(APEX_TYPE.BOOLEAN)
+      expect(result?.apexType).toBe(APEX_TYPE.BOOLEAN)
     })
 
     it('Given a variable known to typeRegistry, When called, Then returns its type', () => {
       // Arrange
       const variableScopes = new Map([
-        ['testMethod', new Map([['input', 'string']])],
+        [TestUtil.methodScope('testMethod'), new Map([['input', 'string']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         new Map(),
@@ -679,14 +671,14 @@ describe('astUtils', () => {
       )
 
       // Act
-      const result = resolveExpressionApexType(
+      const result = resolveExpressionType(
         'input',
-        'testMethod',
+        TestUtil.methodScope('testMethod'),
         typeRegistry
       )
 
       // Assert
-      expect(result).toBe(APEX_TYPE.STRING)
+      expect(result?.apexType).toBe(APEX_TYPE.STRING)
     })
 
     it('Given an unknown variable, When called, Then returns null', () => {
@@ -694,7 +686,7 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType(
+      const result = resolveExpressionType(
         'unknown',
         'testMethod',
         typeRegistry
@@ -709,11 +701,7 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType(
-        'a1b',
-        'testMethod',
-        typeRegistry
-      )
+      const result = resolveExpressionType('a1b', 'testMethod', typeRegistry)
 
       // Assert
       expect(result).toBeNull()
@@ -724,14 +712,10 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType(
-        '12L34',
-        'testMethod',
-        typeRegistry
-      )
+      const result = resolveExpressionType('12L34', 'testMethod', typeRegistry)
 
       // Assert
-      expect(result).toBe(APEX_TYPE.INTEGER)
+      expect(result?.apexType).toBe(APEX_TYPE.INTEGER)
     })
 
     it("Given text starting with quote but not ending with one ('hello), When called, Then returns STRING", () => {
@@ -740,14 +724,10 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType(
-        "'hello",
-        'testMethod',
-        typeRegistry
-      )
+      const result = resolveExpressionType("'hello", 'testMethod', typeRegistry)
 
       // Assert
-      expect(result).toBe(APEX_TYPE.STRING)
+      expect(result?.apexType).toBe(APEX_TYPE.STRING)
     })
 
     it('Given text that starts with a digit and is neither long nor double, When called, Then returns INTEGER not null', () => {
@@ -757,10 +737,10 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType('42', 'testMethod', typeRegistry)
+      const result = resolveExpressionType('42', 'testMethod', typeRegistry)
 
       // Assert — must return INTEGER, not null
-      expect(result).toBe(APEX_TYPE.INTEGER)
+      expect(result?.apexType).toBe(APEX_TYPE.INTEGER)
       expect(result).not.toBeNull()
     })
 
@@ -770,11 +750,11 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType('5L', 'testMethod', typeRegistry)
+      const result = resolveExpressionType('5L', 'testMethod', typeRegistry)
 
       // Assert — must return LONG, not INTEGER
-      expect(result).toBe(APEX_TYPE.LONG)
-      expect(result).not.toBe(APEX_TYPE.INTEGER)
+      expect(result?.apexType).toBe(APEX_TYPE.LONG)
+      expect(result?.apexType).not.toBe(APEX_TYPE.INTEGER)
     })
 
     it('Given true string, When called, Then returns BOOLEAN not null (kills lower === true || false → false ConditionalExpression)', () => {
@@ -783,15 +763,37 @@ describe('astUtils', () => {
       const typeRegistry = TestUtil.createTypeRegistry()
 
       // Act
-      const result = resolveExpressionApexType(
-        'true',
-        'testMethod',
+      const result = resolveExpressionType('true', 'testMethod', typeRegistry)
+
+      // Assert — must return BOOLEAN, not null
+      expect(result?.apexType).toBe(APEX_TYPE.BOOLEAN)
+      expect(result).not.toBeNull()
+    })
+
+    it('Given a literal and a variable, When called, Then returns the full resolved type', () => {
+      // Arrange
+      const variableScopes = new Map([
+        [TestUtil.methodScope('testMethod'), new Map([['ids', 'list<id>']])],
+      ])
+      const typeRegistry = TestUtil.createTypeRegistry(
+        new Map(),
+        variableScopes
+      )
+
+      // Act
+      const literal = resolveExpressionType('42', 'testMethod', typeRegistry)
+      const variable = resolveExpressionType(
+        'ids',
+        TestUtil.methodScope('testMethod'),
         typeRegistry
       )
 
-      // Assert — must return BOOLEAN, not null
-      expect(result).toBe(APEX_TYPE.BOOLEAN)
-      expect(result).not.toBeNull()
+      // Assert
+      expect(literal).toEqual({
+        apexType: APEX_TYPE.INTEGER,
+        typeName: 'Integer',
+      })
+      expect(variable?.typeName).toBe('list<id>')
     })
   })
 

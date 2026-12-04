@@ -22,8 +22,12 @@ import type { TypeMatcher } from '../../src/service/typeMatcher.js'
 import type { ApexClass } from '../../src/type/ApexClass.js'
 import type { ApexMethod } from '../../src/type/ApexMethod.js'
 import { TokenRange } from '../../src/type/ApexMutation.js'
+import { methodScopeKey } from '../../src/type/scopeKey.js'
 import type { TestClassResolutions } from '../../src/type/TestClassResolution.js'
-import { TypeRegistry } from '../../src/type/TypeRegistry.js'
+import {
+  type FinalDeclarations,
+  TypeRegistry,
+} from '../../src/type/TypeRegistry.js'
 
 export type UiRecorder = {
   spinner: Spinner
@@ -365,12 +369,14 @@ export const TestUtil = {
     methodTypeTable: Map<string, ApexMethod> = new Map(),
     variableScopes: Map<string, Map<string, string>> = new Map(),
     classFields: Map<string, string> = new Map(),
-    matchers: TypeMatcher[] = []
+    matchers: TypeMatcher[] = [],
+    finals: FinalDeclarations = { scopes: new Map(), fields: new Set() }
   ): TypeRegistry {
     return new TypeRegistry(
       methodTypeTable,
       variableScopes,
       classFields,
+      finals,
       matchers
     )
   },
@@ -441,13 +447,7 @@ export const TestUtil = {
       stop: this.createToken(1, 30),
     } as unknown as ParserRuleContext
 
-    const methodCtx = Object.create(MethodDeclarationContext.prototype)
-    methodCtx.children = [
-      { text: 'void' },
-      { text: enclosingMethodName },
-      { text: '(' },
-      { text: ')' },
-    ]
+    const methodCtx = this.createEnclosingMethod(enclosingMethodName)
     Object.defineProperty(ctx, 'parent', {
       value: methodCtx,
       writable: true,
@@ -483,19 +483,35 @@ export const TestUtil = {
       getChild: (index: number) => (index === 0 ? methodCall : null),
     } as unknown as ParserRuleContext
 
-    const methodCtx = Object.create(MethodDeclarationContext.prototype)
-    methodCtx.children = [
-      { text: 'void' },
-      { text: enclosingMethodName },
-      { text: '(' },
-      { text: ')' },
-    ]
+    const methodCtx = this.createEnclosingMethod(enclosingMethodName)
     Object.defineProperty(ctx, 'parent', {
       value: methodCtx,
       writable: true,
       configurable: true,
     })
     return ctx
+  },
+
+  createEnclosingMethod(methodName: string): ParserRuleContext {
+    const methodCtx = Object.create(MethodDeclarationContext.prototype)
+    methodCtx.children = [
+      { text: 'void' },
+      { text: methodName },
+      { text: '(' },
+      { text: ')' },
+    ]
+    methodCtx.id = () => ({ text: methodName })
+    methodCtx.formalParameters = () => ({
+      formalParameterList: () => undefined,
+    })
+    return methodCtx
+  },
+
+  // The variable-scope key TypeRegistry is queried with for a no-arg method.
+  methodScope(methodName: string): string {
+    return methodScopeKey(
+      this.createEnclosingMethod(methodName) as MethodDeclarationContext
+    )
   },
 
   setParent(child: ParserRuleContext, parent: ParserRuleContext): void {

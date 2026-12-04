@@ -126,4 +126,53 @@ describe('NakedReceiverMutator Integration', () => {
       expect(mutations[0].replacement).toBe('self(new TestClass())')
     })
   })
+
+  describe('Given a List receiver whose method returns a List of another element type', () => {
+    it('Then should NOT generate a mutation', async () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public List<String> names() { return null; }
+          public void test() {
+            List<Account> other = new List<Account>();
+            List<String> x = other.names();
+          }
+        }
+      `
+
+      // Act
+      const mutations = await parseAndMutateTypeAware(code, new Set([6]))
+
+      // Assert
+      const nakedMutations = mutations.filter(
+        m => m.mutationName === 'NakedReceiverMutator'
+      )
+      expect(nakedMutations.length).toBe(0)
+    })
+  })
+
+  describe('Given a List receiver whose method returns a List of the same element type', () => {
+    it('Then should generate a mutation replacing the expression with the receiver', async () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public List<Account> cloneAll() { return null; }
+          public void test() {
+            List<Account> accounts = new List<Account>();
+            List<Account> x = accounts.cloneAll();
+          }
+        }
+      `
+
+      // Act
+      const mutations = await parseAndMutateTypeAware(code, new Set([6]))
+
+      // Assert
+      const nakedMutations = mutations.filter(
+        m => m.mutationName === 'NakedReceiverMutator'
+      )
+      expect(nakedMutations.length).toBe(1)
+      expect(nakedMutations[0].replacement).toBe('accounts')
+    })
+  })
 })

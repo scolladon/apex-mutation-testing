@@ -17,7 +17,7 @@ describe('NakedReceiverMutator', () => {
         type: APEX_TYPE.OBJECT,
       })
       const variableScopes = new Map([
-        ['testMethod', new Map([['account', 'account']])],
+        [TestUtil.methodScope('testMethod'), new Map([['account', 'account']])],
       ])
       const matchers: TypeMatcher[] = [
         {
@@ -62,7 +62,7 @@ describe('NakedReceiverMutator', () => {
         type: APEX_TYPE.STRING,
       })
       const variableScopes = new Map([
-        ['testMethod', new Map([['s', 'string']])],
+        [TestUtil.methodScope('testMethod'), new Map([['s', 'string']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         typeTable,
@@ -95,7 +95,7 @@ describe('NakedReceiverMutator', () => {
         type: APEX_TYPE.STRING,
       })
       const variableScopes = new Map([
-        ['testMethod', new Map([['num', 'integer']])],
+        [TestUtil.methodScope('testMethod'), new Map([['num', 'integer']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         typeTable,
@@ -138,7 +138,7 @@ describe('NakedReceiverMutator', () => {
     it('Then should not create any mutations', () => {
       // Arrange
       const variableScopes = new Map([
-        ['testMethod', new Map([['account', 'account']])],
+        [TestUtil.methodScope('testMethod'), new Map([['account', 'account']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         new Map(),
@@ -261,7 +261,7 @@ describe('NakedReceiverMutator', () => {
         type: APEX_TYPE.INTEGER,
       })
       const variableScopes = new Map([
-        ['testMethod', new Map([['num', 'integer']])],
+        [TestUtil.methodScope('testMethod'), new Map([['num', 'integer']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         typeTable,
@@ -294,7 +294,7 @@ describe('NakedReceiverMutator', () => {
         type: APEX_TYPE.STRING,
       })
       const variableScopes = new Map([
-        ['methodA', new Map([['data', 'string']])],
+        [TestUtil.methodScope('methodA'), new Map([['data', 'string']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         typeTable,
@@ -326,7 +326,7 @@ describe('NakedReceiverMutator', () => {
         type: APEX_TYPE.STRING,
       })
       const variableScopes = new Map([
-        ['testMethod', new Map([['item', 'string']])],
+        [TestUtil.methodScope('testMethod'), new Map([['item', 'string']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         typeTable,
@@ -389,6 +389,98 @@ describe('NakedReceiverMutator', () => {
 
       // Assert
       expect(sut._mutations).toHaveLength(0)
+    })
+  })
+
+  describe('Given a List receiver and a method returning a List of another element type', () => {
+    it('Then should not create any mutations', () => {
+      // Arrange
+      const typeTable = new Map<string, ApexMethod>()
+      typeTable.set('names', {
+        returnType: 'List<String>',
+        startLine: 1,
+        endLine: 5,
+        type: APEX_TYPE.LIST,
+      })
+      const variableScopes = new Map([
+        [
+          TestUtil.methodScope('testMethod'),
+          new Map([['accounts', 'list<account>']]),
+        ],
+      ])
+      const matchers: TypeMatcher[] = [
+        {
+          matches: () => true,
+          collect: () => {
+            // no-op for test mock
+          },
+          collectedTypes: new Set(),
+        },
+      ]
+      const typeRegistry = TestUtil.createTypeRegistry(
+        typeTable,
+        variableScopes,
+        new Map(),
+        matchers
+      )
+      const sut = new NakedReceiverMutator(typeRegistry)
+      const ctx = TestUtil.createDotExpressionInMethod(
+        'accounts',
+        'names',
+        'testMethod'
+      )
+
+      // Act
+      sut.enterDotExpression(ctx as unknown as DotExpressionContext)
+
+      // Assert
+      expect(sut._mutations).toHaveLength(0)
+    })
+  })
+
+  describe('Given a receiver and a method returning the same class in another letter case', () => {
+    it('Then should create a mutation', () => {
+      // Arrange
+      const typeTable = new Map<string, ApexMethod>()
+      typeTable.set('clone', {
+        returnType: 'Mutation',
+        startLine: 1,
+        endLine: 5,
+        type: APEX_TYPE.OBJECT,
+      })
+      const variableScopes = new Map([
+        [
+          TestUtil.methodScope('testMethod'),
+          new Map([['mutation', 'mutation']]),
+        ],
+      ])
+      const matchers: TypeMatcher[] = [
+        {
+          matches: () => true,
+          collect: () => {
+            // no-op for test mock
+          },
+          collectedTypes: new Set(),
+        },
+      ]
+      const typeRegistry = TestUtil.createTypeRegistry(
+        typeTable,
+        variableScopes,
+        new Map(),
+        matchers
+      )
+      const sut = new NakedReceiverMutator(typeRegistry)
+      const ctx = TestUtil.createDotExpressionInMethod(
+        'mutation',
+        'clone',
+        'testMethod'
+      )
+
+      // Act
+      sut.enterDotExpression(ctx as unknown as DotExpressionContext)
+
+      // Assert
+      expect(sut._mutations).toHaveLength(1)
     })
   })
 })

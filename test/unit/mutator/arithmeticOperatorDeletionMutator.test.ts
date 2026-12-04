@@ -4,7 +4,6 @@ import {
   Arth1ExpressionContext,
   Arth2ExpressionContext,
   AssignExpressionContext,
-  MethodDeclarationContext,
 } from 'apex-parser'
 import { ArithmeticOperatorDeletionMutator } from '../../../src/mutator/arithmeticOperatorDeletionMutator.js'
 import type { TypeMatcher } from '../../../src/service/typeMatcher.js'
@@ -13,22 +12,7 @@ import {
   ApexMethod,
   ApexType,
 } from '../../../src/type/ApexMethod.js'
-import { TypeRegistry } from '../../../src/type/TypeRegistry.js'
 import { TestUtil } from '../../utils/testUtil.js'
-
-function createTypeRegistry(
-  methodTypeTable: Map<string, ApexMethod> = new Map(),
-  variableScopes: Map<string, Map<string, string>> = new Map(),
-  classFields: Map<string, string> = new Map(),
-  matchers: TypeMatcher[] = []
-): TypeRegistry {
-  return new TypeRegistry(
-    methodTypeTable,
-    variableScopes,
-    classFields,
-    matchers
-  )
-}
 
 function createArithmeticCtxInMethod(
   leftText: string,
@@ -55,13 +39,7 @@ function createArithmeticCtxInMethod(
     },
   } as unknown as ParserRuleContext
 
-  const methodCtx = Object.create(MethodDeclarationContext.prototype)
-  methodCtx.children = [
-    { text: 'void' },
-    { text: methodName },
-    { text: '(' },
-    { text: ')' },
-  ]
+  const methodCtx = TestUtil.createEnclosingMethod(methodName)
   Object.defineProperty(ctx, 'parent', {
     value: methodCtx,
     writable: true,
@@ -91,7 +69,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
   describe('Given an addition expression (a + b)', () => {
     it('Then should create 2 mutations: first operand and second operand', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '+', 'b', 'testMethod')
 
@@ -108,7 +86,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
   describe('Given a subtraction expression (a - b)', () => {
     it('Then should create 2 mutations: first operand and second operand', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '-', 'b', 'testMethod')
 
@@ -125,7 +103,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
   describe('Given a multiplication expression (a * b)', () => {
     it('Then should create 2 mutations: first operand and second operand', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '*', 'b', 'testMethod')
 
@@ -142,7 +120,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
   describe('Given a division expression (a / b)', () => {
     it('Then should create 2 mutations: first operand and second operand', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '/', 'b', 'testMethod')
 
@@ -204,7 +182,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
   describe('Given string literal operands with + operator', () => {
     it('Then should NOT mutate string concatenation', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod(
         "'hello'",
@@ -225,9 +203,12 @@ describe('ArithmeticOperatorDeletionMutator', () => {
     it('Then should NOT mutate when tracked variable is String', () => {
       // Arrange
       const variableScopes = new Map([
-        ['testMethod', new Map([['name', 'string']])],
+        [TestUtil.methodScope('testMethod'), new Map([['name', 'string']])],
       ])
-      const typeRegistry = createTypeRegistry(new Map(), variableScopes)
+      const typeRegistry = TestUtil.createTypeRegistry(
+        new Map(),
+        variableScopes
+      )
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod(
         'name',
@@ -249,14 +230,17 @@ describe('ArithmeticOperatorDeletionMutator', () => {
       // Arrange
       const variableScopes = new Map([
         [
-          'testMethod',
+          TestUtil.methodScope('testMethod'),
           new Map([
             ['a', 'integer'],
             ['b', 'integer'],
           ]),
         ],
       ])
-      const typeRegistry = createTypeRegistry(new Map(), variableScopes)
+      const typeRegistry = TestUtil.createTypeRegistry(
+        new Map(),
+        variableScopes
+      )
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '+', 'b', 'testMethod')
 
@@ -271,7 +255,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
   describe('Given numeric literals', () => {
     it('Then should create mutations for 1 + 2', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('1', '+', '2', 'testMethod')
 
@@ -295,7 +279,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
         endLine: 5,
         type: APEX_TYPE.STRING,
       })
-      const typeRegistry = createTypeRegistry(typeTable)
+      const typeRegistry = TestUtil.createTypeRegistry(typeTable)
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod(
         'getName()',
@@ -315,7 +299,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
   describe('Given -, *, / operators', () => {
     it('Then should always generate mutations for - regardless of operand types', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '-', 'b', 'testMethod')
 
@@ -328,7 +312,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
 
     it('Then should always generate mutations for * regardless of operand types', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '*', 'b', 'testMethod')
 
@@ -341,7 +325,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
 
     it('Then should always generate mutations for / regardless of operand types', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '/', 'b', 'testMethod')
 
@@ -357,7 +341,11 @@ describe('ArithmeticOperatorDeletionMutator', () => {
     it('Then should NOT mutate + when class-level String field is used', () => {
       // Arrange
       const classFields = new Map([['label', 'string']])
-      const typeRegistry = createTypeRegistry(new Map(), new Map(), classFields)
+      const typeRegistry = TestUtil.createTypeRegistry(
+        new Map(),
+        new Map(),
+        classFields
+      )
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod(
         'label',
@@ -378,9 +366,12 @@ describe('ArithmeticOperatorDeletionMutator', () => {
     it('Then String variable in method A should not affect method B', () => {
       // Arrange
       const variableScopes = new Map([
-        ['methodA', new Map([['name', 'string']])],
+        [TestUtil.methodScope('methodA'), new Map([['name', 'string']])],
       ])
-      const typeRegistry = createTypeRegistry(new Map(), variableScopes)
+      const typeRegistry = TestUtil.createTypeRegistry(
+        new Map(),
+        variableScopes
+      )
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('name', '+', 'other', 'methodB')
 
@@ -396,9 +387,12 @@ describe('ArithmeticOperatorDeletionMutator', () => {
     it('Then should NOT mutate + when parameter is String type', () => {
       // Arrange
       const variableScopes = new Map([
-        ['testMethod', new Map([['input', 'string']])],
+        [TestUtil.methodScope('testMethod'), new Map([['input', 'string']])],
       ])
-      const typeRegistry = createTypeRegistry(new Map(), variableScopes)
+      const typeRegistry = TestUtil.createTypeRegistry(
+        new Map(),
+        variableScopes
+      )
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod(
         'input',
@@ -419,9 +413,12 @@ describe('ArithmeticOperatorDeletionMutator', () => {
     it('Then should NOT mutate + when loop variable is String type', () => {
       // Arrange
       const variableScopes = new Map([
-        ['testMethod', new Map([['item', 'string']])],
+        [TestUtil.methodScope('testMethod'), new Map([['item', 'string']])],
       ])
-      const typeRegistry = createTypeRegistry(new Map(), variableScopes)
+      const typeRegistry = TestUtil.createTypeRegistry(
+        new Map(),
+        variableScopes
+      )
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod(
         'item',
@@ -441,7 +438,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
   describe('Given mutations metadata', () => {
     it('Then mutationName should be ArithmeticOperatorDeletionMutator', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '+', 'b', 'testMethod')
 
@@ -477,7 +474,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
     it('Then should NOT mutate + when sObject field is non-numeric (acc.Name)', () => {
       // Arrange
       const variableScopes = new Map([
-        ['testMethod', new Map([['acc', 'account']])],
+        [TestUtil.methodScope('testMethod'), new Map([['acc', 'account']])],
       ])
       const fieldMap = new Map([
         [
@@ -489,7 +486,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
         ],
       ])
       const matcher = createSObjectFieldMatcher(new Set(['account']), fieldMap)
-      const typeRegistry = createTypeRegistry(
+      const typeRegistry = TestUtil.createTypeRegistry(
         new Map(),
         variableScopes,
         new Map(),
@@ -513,7 +510,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
     it('Then should mutate + when sObject field is numeric (acc.NumberOfEmployees)', () => {
       // Arrange
       const variableScopes = new Map([
-        ['testMethod', new Map([['acc', 'account']])],
+        [TestUtil.methodScope('testMethod'), new Map([['acc', 'account']])],
       ])
       const fieldMap = new Map([
         [
@@ -525,7 +522,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
         ],
       ])
       const matcher = createSObjectFieldMatcher(new Set(['account']), fieldMap)
-      const typeRegistry = createTypeRegistry(
+      const typeRegistry = TestUtil.createTypeRegistry(
         new Map(),
         variableScopes,
         new Map(),
@@ -551,9 +548,12 @@ describe('ArithmeticOperatorDeletionMutator', () => {
     it('Then should NOT mutate + when dotted expression cannot be resolved', () => {
       // Arrange
       const variableScopes = new Map([
-        ['testMethod', new Map([['obj', 'myobject']])],
+        [TestUtil.methodScope('testMethod'), new Map([['obj', 'myobject']])],
       ])
-      const typeRegistry = createTypeRegistry(new Map(), variableScopes)
+      const typeRegistry = TestUtil.createTypeRegistry(
+        new Map(),
+        variableScopes
+      )
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod(
         'obj.field',
@@ -573,16 +573,10 @@ describe('ArithmeticOperatorDeletionMutator', () => {
   describe('Given expression without start/stop tokens', () => {
     it('Then should not create any mutations', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const operatorNode = new TerminalNode({ text: '+' } as Token)
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       const ctx = {
         childCount: 3,
         getChild: (index: number) => {
@@ -620,7 +614,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
   describe('Given identity element operands', () => {
     it('Then should not generate a + 0 → a (equivalent: a + 0 = a)', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '+', '0', 'testMethod')
 
@@ -634,7 +628,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
 
     it('Then should not generate 0 + b → b (equivalent: 0 + b = b)', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('0', '+', 'b', 'testMethod')
 
@@ -648,7 +642,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
 
     it('Then should not generate a - 0 → a (equivalent: a - 0 = a)', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '-', '0', 'testMethod')
 
@@ -662,7 +656,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
 
     it('Then should generate 0 - b → 0 and 0 - b → b (0 - b ≠ b so both are non-equivalent)', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('0', '-', 'b', 'testMethod')
 
@@ -675,7 +669,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
 
     it('Then should not generate a * 1 → a (equivalent: a * 1 = a)', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '*', '1', 'testMethod')
 
@@ -689,7 +683,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
 
     it('Then should not generate 1 * b → b (equivalent: 1 * b = b)', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('1', '*', 'b', 'testMethod')
 
@@ -703,7 +697,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
 
     it('Then should not generate a / 1 → a (equivalent: a / 1 = a)', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '/', '1', 'testMethod')
 
@@ -717,7 +711,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
 
     it('Then should generate 1 / b → 1 and 1 / b → b (1 / b ≠ b so both are non-equivalent)', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('1', '/', 'b', 'testMethod')
 
@@ -743,7 +737,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
       'Then should NOT generate right mutation for a + $description (equivalent)',
       ({ right }) => {
         // Arrange
-        const typeRegistry = createTypeRegistry()
+        const typeRegistry = TestUtil.createTypeRegistry()
         const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
         const ctx = createArithmeticCtxInMethod('a', '+', right, 'testMethod')
 
@@ -769,7 +763,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
       'Then should NOT generate right mutation for a * $description (equivalent)',
       ({ right }) => {
         // Arrange
-        const typeRegistry = createTypeRegistry()
+        const typeRegistry = TestUtil.createTypeRegistry()
         const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
         const ctx = createArithmeticCtxInMethod('a', '*', right, 'testMethod')
 
@@ -795,7 +789,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
       'Then should NOT generate left mutation for $description + b (equivalent)',
       ({ left }) => {
         // Arrange
-        const typeRegistry = createTypeRegistry()
+        const typeRegistry = TestUtil.createTypeRegistry()
         const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
         const ctx = createArithmeticCtxInMethod(left, '+', 'b', 'testMethod')
 
@@ -821,7 +815,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
       'Then should NOT generate left mutation for $description * b (equivalent)',
       ({ left }) => {
         // Arrange
-        const typeRegistry = createTypeRegistry()
+        const typeRegistry = TestUtil.createTypeRegistry()
         const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
         const ctx = createArithmeticCtxInMethod(left, '*', 'b', 'testMethod')
 
@@ -836,7 +830,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
 
     it('Then should generate mutations for a - 0L (0 right not identity for -)', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '-', '0L', 'testMethod')
 
@@ -850,7 +844,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
 
     it('Then should generate mutations for a / 1L (1 right is identity for /)', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '/', '1L', 'testMethod')
 
@@ -866,7 +860,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
   describe('Given no enclosing method', () => {
     it('Then should allow mutation for + when no method context exists', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry(new Map())
+      const typeRegistry = TestUtil.createTypeRegistry(new Map())
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       // ctx has start/stop tokens but no parent => getEnclosingMethodName returns null => falls through to allow mutation
       const operatorNode = new TerminalNode({ text: '+' } as Token)
@@ -910,19 +904,13 @@ describe('ArithmeticOperatorDeletionMutator', () => {
   describe('Given non-TerminalNode operator but with full context', () => {
     it('Then should not create any mutations even when other guards would pass', () => {
       // Arrange — non-TerminalNode operator that bypassing the instanceof guard would produce mutations
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
 
       const nonTerminalOperator = { text: '+' } // NOT a TerminalNode
       const leftNode = { text: 'a' }
       const rightNode = { text: 'b' }
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       const ctx = {
         childCount: 3,
         text: 'a+b',
@@ -948,7 +936,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
   describe('Given isLiteralZero regex boundary: string ending in 0 but not starting with 0', () => {
     it('Then 10 + b should generate 2 mutations (10 is not zero)', () => {
       // Kills regex mutation removing ^ anchor: /0[lL]?$/ would match "10" but /^0[lL]?$/ should not
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '+', '10', 'testMethod')
 
@@ -959,7 +947,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
 
     it('Then a + 00 should generate 2 mutations (00 is not the identity zero)', () => {
       // Kills regex mutation removing $ anchor: /^0[lL]?/ would match "00" but /^0[lL]?$/ should not
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '+', '00', 'testMethod')
 
@@ -970,7 +958,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
 
     it('Then a + 0.0a should generate 2 mutations (invalid literal, not zero)', () => {
       // Kills regex mutation removing ^ from float alt: /0.0+[dDfF]?$/ would match "0.0a" if missing start anchor
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '+', '10.0', 'testMethod')
 
@@ -981,7 +969,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
 
     it('Then a + 0.05 should generate 2 mutations (0.05 is not zero — has extra digit after decimal)', () => {
       // Kills regex mutation removing $ from float alt: /^0.0+[dDfF]?/ would match "0.05" if no end anchor
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '+', '0.05', 'testMethod')
 
@@ -994,7 +982,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
   describe('Given isLiteralOne regex boundary: string ending in 1 but not starting with 1', () => {
     it('Then a * 11 should generate 2 mutations (11 is not 1)', () => {
       // Kills regex mutation removing ^ anchor from isLiteralOne: /1[lL]?$/ matches "11" but /^1[lL]?$/ should not
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '*', '11', 'testMethod')
 
@@ -1005,7 +993,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
 
     it('Then a * 10 should generate 2 mutations (10 is not 1)', () => {
       // Kills regex mutation removing $ anchor from first alt: /^1[lL]?/ matches "10" but /^1[lL]?$/ should not
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '*', '10', 'testMethod')
 
@@ -1016,7 +1004,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
 
     it('Then a * 10.0 should generate 2 mutations (10.0 is not 1)', () => {
       // Kills regex mutation removing ^ from float alt: /1.0+[dDfF]?$/ matches "10.0" but /^1.0+[dDfF]?$/ should not
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '*', '10.0', 'testMethod')
 
@@ -1027,7 +1015,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
 
     it('Then a * 1.05 should generate 2 mutations (1.05 is not 1)', () => {
       // Kills regex mutation removing $ from float alt: /^1.0+[dDfF]?/ matches "1.05" but /^1.0+[dDfF]?$/ should not
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '*', '1.05', 'testMethod')
 
@@ -1042,18 +1030,12 @@ describe('ArithmeticOperatorDeletionMutator', () => {
       // This test distinguishes ctx.start && ctx.stop from ctx.start || ctx.stop (ID:81)
       // With ||: ctx.start = truthy, ctx.stop = null → truthy → enters block → creates mutations
       // With &&: ctx.start = truthy, ctx.stop = null → falsy → skips → 0 mutations
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const operatorNode = new TerminalNode({ text: '+' } as Token)
       const leftNode = { text: 'a' }
       const rightNode = { text: 'b' }
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       const ctx = {
         childCount: 3,
         text: 'a+b',
@@ -1077,7 +1059,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
       // With &&: start && stop = true → enters block → creates mutations
       // With ||: start || stop = true → same result
       // This verifies the && path — combined with null-stop test, they differentiate && from ||
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '+', 'b', 'testMethod')
 
@@ -1094,14 +1076,17 @@ describe('ArithmeticOperatorDeletionMutator', () => {
       // Test: integer + integer should generate 2 mutations (not non-numeric context)
       const variableScopes = new Map([
         [
-          'testMethod',
+          TestUtil.methodScope('testMethod'),
           new Map([
             ['a', 'integer'],
             ['b', 'integer'],
           ]),
         ],
       ])
-      const typeRegistry = createTypeRegistry(new Map(), variableScopes)
+      const typeRegistry = TestUtil.createTypeRegistry(
+        new Map(),
+        variableScopes
+      )
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('a', '+', 'b', 'testMethod')
 
@@ -1114,7 +1099,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
   describe('Given subtraction with left operand 0 (0 - b)', () => {
     it('Then isLeftIdentity returns false for - operator so both mutations are created', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       // 0 is left identity for + but NOT for -, so left mutation (→b) should still be generated
       const ctx = createArithmeticCtxInMethod('0', '-', 'b', 'testMethod')
@@ -1132,7 +1117,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
   describe('Given subtraction with left operand 1 (1 - b)', () => {
     it('Then isLeftIdentity returns false for - operator so both mutations are created', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('1', '-', 'b', 'testMethod')
 
@@ -1147,7 +1132,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
   describe('Given division with left operand 0 (0 / b)', () => {
     it('Then isLeftIdentity returns false for / operator so both mutations are created', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       const ctx = createArithmeticCtxInMethod('0', '/', 'b', 'testMethod')
 
@@ -1162,7 +1147,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
   describe('Given right operand 0 for multiplication (a * 0)', () => {
     it('Then isRightIdentity returns false for * with 0 so both mutations are created', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       // 0 is NOT the right identity for *, so both mutations should be generated
       const ctx = createArithmeticCtxInMethod('a', '*', '0', 'testMethod')
@@ -1178,7 +1163,7 @@ describe('ArithmeticOperatorDeletionMutator', () => {
   describe('Given right operand 1 for subtraction (a - 1)', () => {
     it('Then isRightIdentity returns false for - with 1 so both mutations are created', () => {
       // Arrange
-      const typeRegistry = createTypeRegistry()
+      const typeRegistry = TestUtil.createTypeRegistry()
       const sut = new ArithmeticOperatorDeletionMutator(typeRegistry)
       // 1 is NOT the right identity for -, so both mutations should be generated
       const ctx = createArithmeticCtxInMethod('a', '-', '1', 'testMethod')

@@ -64,12 +64,9 @@ export class NonVoidMethodCallMutator extends BaseListener {
     }
 
     const lhsText = lhs.text
-    const methodName = this.getEnclosingMethodName(ctx)
-    if (!methodName) {
-      return
-    }
+    const scope = this.getEnclosingScope(ctx)
 
-    const resolved = this.typeRegistry.resolveType(methodName, lhsText)
+    const resolved = this.typeRegistry.resolveType(scope, lhsText)
     if (!resolved) {
       return
     }

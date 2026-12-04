@@ -3,7 +3,6 @@ import {
   DotExpressionContext,
   DotMethodCallContext,
   MethodCallExpressionContext,
-  MethodDeclarationContext,
 } from 'apex-parser'
 import { ArgumentPropagationMutator } from '../../../src/mutator/argumentPropagationMutator.js'
 import { APEX_TYPE, type ApexMethod } from '../../../src/type/ApexMethod.js'
@@ -21,7 +20,7 @@ describe('ArgumentPropagationMutator', () => {
         type: APEX_TYPE.STRING,
       })
       const variableScopes = new Map([
-        ['testMethod', new Map([['input', 'string']])],
+        [TestUtil.methodScope('testMethod'), new Map([['input', 'string']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         typeTable,
@@ -59,7 +58,7 @@ describe('ArgumentPropagationMutator', () => {
         type: APEX_TYPE.STRING,
       })
       const variableScopes = new Map([
-        ['testMethod', new Map([['count', 'integer']])],
+        [TestUtil.methodScope('testMethod'), new Map([['count', 'integer']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         typeTable,
@@ -125,7 +124,7 @@ describe('ArgumentPropagationMutator', () => {
       })
       const variableScopes = new Map([
         [
-          'testMethod',
+          TestUtil.methodScope('testMethod'),
           new Map([
             ['x', 'integer'],
             ['y', 'string'],
@@ -190,7 +189,7 @@ describe('ArgumentPropagationMutator', () => {
         type: APEX_TYPE.STRING,
       })
       const variableScopes = new Map([
-        ['testMethod', new Map([['input', 'string']])],
+        [TestUtil.methodScope('testMethod'), new Map([['input', 'string']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         typeTable,
@@ -391,7 +390,7 @@ describe('ArgumentPropagationMutator', () => {
         ],
       }
 
-      // Build a ctx with a parent MethodDeclarationContext so enclosingMethod is found
+      // Build a ctx with a parent MethodDeclarationContext so its scope is found
       const ctx = {
         childCount: 1,
         text: 'process()',
@@ -400,13 +399,7 @@ describe('ArgumentPropagationMutator', () => {
         getChild: () => nonPrcChild,
       } as unknown as ParserRuleContext
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       Object.defineProperty(ctx, 'parent', {
         value: methodCtx,
         writable: true,
@@ -467,7 +460,7 @@ describe('ArgumentPropagationMutator', () => {
         type: APEX_TYPE.STRING,
       })
       const variableScopes = new Map([
-        ['methodA', new Map([['input', 'string']])],
+        [TestUtil.methodScope('methodA'), new Map([['input', 'string']])],
       ])
       const typeRegistry = TestUtil.createTypeRegistry(
         typeTable,
@@ -669,7 +662,50 @@ describe('ArgumentPropagationMutator', () => {
     })
   })
 
-  describe('Given a method call where typeRegistry exists but no enclosing method', () => {
+  describe('Given a class-level method call whose argument is a class field of the return type', () => {
+    it('Then should create mutation replacing call with the field', () => {
+      // Arrange
+      const typeTable = new Map<string, ApexMethod>()
+      typeTable.set('process', {
+        returnType: 'String',
+        startLine: 1,
+        endLine: 5,
+        type: APEX_TYPE.STRING,
+      })
+      const typeRegistry = TestUtil.createTypeRegistry(
+        typeTable,
+        new Map(),
+        new Map([['input', 'string']])
+      )
+      const sut = new ArgumentPropagationMutator(typeRegistry)
+      const methodCall = {
+        children: [
+          { text: 'process' },
+          { text: '(' },
+          TestUtil.createExpressionListCtx([TestUtil.createArgNode('input')]),
+          { text: ')' },
+        ],
+      } as unknown as ParserRuleContext
+      Object.setPrototypeOf(methodCall, ParserRuleContext.prototype)
+      const ctx = {
+        childCount: 1,
+        text: 'process(input)',
+        start: TestUtil.createToken(1, 0),
+        stop: TestUtil.createToken(1, 14),
+        getChild: (index: number) => (index === 0 ? methodCall : null),
+      } as unknown as ParserRuleContext
+
+      // Act
+      sut.enterMethodCallExpression(
+        ctx as unknown as MethodCallExpressionContext
+      )
+
+      // Assert
+      expect(sut._mutations).toHaveLength(1)
+    })
+  })
+
+  describe('Given a class-level method call whose argument is unresolved', () => {
     it('Then should not create any mutations', () => {
       // Arrange
       const typeTable = new Map<string, ApexMethod>()
@@ -684,7 +720,7 @@ describe('ArgumentPropagationMutator', () => {
 
       const argNode = TestUtil.createArgNode('input')
       // Build ctx with childCount === 1, valid ParserRuleContext child with children.length >= 3,
-      // but no parent MethodDeclarationContext so enclosingMethod resolves to null
+      // but no parent MethodDeclarationContext so the scope is the class
       const expressionList = TestUtil.createExpressionListCtx([argNode])
       const methodCallChildren: unknown[] = [
         { text: 'process' },
@@ -704,7 +740,7 @@ describe('ArgumentPropagationMutator', () => {
         start: TestUtil.createToken(1, 0),
         stop: TestUtil.createToken(1, 14),
         getChild: (index: number) => (index === 0 ? methodCall : null),
-        // No parent set — getEnclosingMethodName will return null
+        // No parent set — the scope is the class
       } as unknown as ParserRuleContext
 
       // Act
@@ -749,13 +785,7 @@ describe('ArgumentPropagationMutator', () => {
         getChild: () => methodCall,
       } as unknown as ParserRuleContext
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       Object.defineProperty(ctx, 'parent', {
         value: methodCtx,
         writable: true,
@@ -830,13 +860,7 @@ describe('ArgumentPropagationMutator', () => {
         getChild: () => methodCall,
       } as unknown as ParserRuleContext
 
-      const methodCtx = Object.create(MethodDeclarationContext.prototype)
-      methodCtx.children = [
-        { text: 'void' },
-        { text: 'testMethod' },
-        { text: '(' },
-        { text: ')' },
-      ]
+      const methodCtx = TestUtil.createEnclosingMethod('testMethod')
       Object.defineProperty(ctx, 'parent', {
         value: methodCtx,
         writable: true,
@@ -871,7 +895,7 @@ describe('ArgumentPropagationMutator', () => {
     })
   })
 
-  describe('Given a dot expression where no enclosing method exists', () => {
+  describe('Given a class-level dot expression whose argument is unresolved', () => {
     it('Then should not create any mutations', () => {
       // Arrange
       const typeTable = new Map<string, ApexMethod>()
@@ -887,7 +911,7 @@ describe('ArgumentPropagationMutator', () => {
       const dotMethodCall = TestUtil.createDotMethodCallCtx('transform', [
         argNode,
       ])
-      // No parent set — getEnclosingMethodName will return null
+      // No parent set — the scope is the class
       const ctx = {
         children: [{ text: 'obj' }, { text: '.' }, dotMethodCall],
         childCount: 3,
@@ -939,7 +963,7 @@ describe('ArgumentPropagationMutator', () => {
   })
 
   describe('Given a float literal argument with a dot matching Double return type', () => {
-    it('Then should create mutation (exercises numeric-with-dot branch of resolveExpressionApexType)', () => {
+    it('Then should create mutation (exercises numeric-with-dot branch of resolveExpressionType)', () => {
       // Arrange — '3.14' starts with digit and contains '.', so resolves to DOUBLE
       const typeTable = new Map<string, ApexMethod>()
       typeTable.set('process', {
@@ -970,7 +994,7 @@ describe('ArgumentPropagationMutator', () => {
   })
 
   describe('Given a Long literal argument matching Long return type', () => {
-    it('Then should create mutation (exercises numeric-with-L branch of resolveExpressionApexType)', () => {
+    it('Then should create mutation (exercises numeric-with-L branch of resolveExpressionType)', () => {
       // Arrange — '10L' starts with digit and ends with L, so resolves to LONG
       const typeTable = new Map<string, ApexMethod>()
       typeTable.set('process', {
@@ -1001,7 +1025,7 @@ describe('ArgumentPropagationMutator', () => {
   })
 
   describe('Given a dot expression with boolean false argument matching Boolean return type', () => {
-    it('Then should create mutation (kills || → && mutant in resolveExpressionApexType for dot path)', () => {
+    it('Then should create mutation (kills || → && mutant in resolveExpressionType for dot path)', () => {
       // Arrange — exercises the 'false' → BOOLEAN branch for the dot expression path
       const typeTable = new Map<string, ApexMethod>()
       typeTable.set('transform', {

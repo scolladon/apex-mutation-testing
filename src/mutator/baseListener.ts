@@ -3,7 +3,11 @@ import { TerminalNode } from 'antlr4ts/tree/index.js'
 import { ApexParserListener, ReturnStatementContext } from 'apex-parser'
 import { ApexMutation } from '../type/ApexMutation.js'
 import { TypeRegistry } from '../type/TypeRegistry.js'
-import { getEnclosingMethodName } from './astUtils.js'
+import {
+  findAncestor,
+  getEnclosingMethodName,
+  getEnclosingScope,
+} from './astUtils.js'
 
 export class BaseListener implements ApexParserListener {
   // ApexParserListener's members are all optional, so a class declaring none of
@@ -23,17 +27,15 @@ export class BaseListener implements ApexParserListener {
     return getEnclosingMethodName(ctx)
   }
 
+  protected getEnclosingScope(ctx: ParserRuleContext): string {
+    return getEnclosingScope(ctx)
+  }
+
   protected isInsideReturnStatement(ctx: ParserRuleContext): boolean {
-    let current: ParserRuleContext | undefined = ctx.parent as
-      | ParserRuleContext
-      | undefined
-    while (current) {
-      if (current instanceof ReturnStatementContext) {
-        return true
-      }
-      current = current.parent as ParserRuleContext | undefined
-    }
-    return false
+    return (
+      findAncestor(ctx, node => node instanceof ReturnStatementContext) !==
+      undefined
+    )
   }
 
   protected createMutation(
@@ -76,15 +78,10 @@ export class BaseListener implements ApexParserListener {
     const rightText = ctx.getChild(2).text
     if (leftText.includes("'") || rightText.includes("'")) return true
     if (!this.typeRegistry) return false
-    const methodName = this.getEnclosingMethodName(ctx)
-    // Not observable: an expression always sits inside a method, and even
-    // without one `isNumericOperand(undefined, ...)` misses the scope table and
-    // reports non-numeric, which the caller treats the same as this early exit.
-    // Stryker disable next-line ConditionalExpression: same result either way.
-    if (!methodName) return false
+    const scope = this.getEnclosingScope(ctx)
     return (
-      !this.typeRegistry.isNumericOperand(methodName, leftText) ||
-      !this.typeRegistry.isNumericOperand(methodName, rightText)
+      !this.typeRegistry.isNumericOperand(scope, leftText) ||
+      !this.typeRegistry.isNumericOperand(scope, rightText)
     )
   }
 }

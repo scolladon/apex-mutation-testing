@@ -990,12 +990,14 @@ Type-aware mutators need to understand Apex types to generate valid mutations (e
               │TypeDiscoverListener│
               │                   │
               │ enterMethodDecl   │──► methodTypeTable
-              │ enterLocalVarDecl │──► variableScopes
-              │ enterFormalParam  │──► variableScopes
+              │ enterConstructorDecl│─► open constructor scope
+              │ enterLocalVarDecl │──► variableScopes, finals
+              │ enterFormalParam  │──► variableScopes, finals
               │ enterEnhancedFor  │──► variableScopes
               │ enterCatchClause  │──► variableScopes
               │ exitMethodDecl    │──► seal scope
-              │ enterFieldDecl    │──► classFields
+              │ exitConstructorDecl│─► seal scope
+              │ enterFieldDecl    │──► classFields, finals
               │                   │
               │ collectToMatchers │──► TypeMatcher.collect()
               └─────────┬────────┘
@@ -1038,6 +1040,20 @@ instance, `populate()` and `getFieldType()` are present but inert (`schema?.…`
 exactly what lets `TypeRegistry.resolveDottedExpression` and `TypeDiscoverer.analyzeFull`
 call both instances unconditionally without knowing which one carries a schema.
 
+Variable scopes are keyed by the lower-cased declaration signature, so overloads never share a
+scope: `calculate(decimal)` for a method, `new c(integer)` for a constructor (`methodScopeKey`
+and `constructorScopeKey` in `src/type/scopeKey.ts`). Code outside any method or constructor
+(field initializers, initializer blocks) belongs to `CLASS_SCOPE`. Locals and fields record every
+declarator of a declaration, each with the declared type read from `typeRef()` /
+`variableDeclarators()`. Finality is collected from the modifiers of locals, parameters and fields
+(through `ClassBodyDeclaration`) into a `FinalDeclarations` value — final names per scope plus
+final field names — passed to the `TypeRegistry` constructor next to the method table, the
+variable scopes, the class fields and the matchers. The registry lower-cases every variable and
+field name, and every looked-up name, because Apex identifiers are case-insensitive: `N` reads the
+same final `n`. Class fields, and their finality, are one table for the outer class and all its
+inner classes: a field name counts as final only when every field declared with it is final, so a
+final inner-class field never hides a non-final outer field of the same name.
+
 ### Phase 2: Type Resolution at Mutation Time
 
 Phase 2 reuses the tree + tokenStream from phase 1; only the walker and listeners are fresh. `TypeRegistry.resolveType()` handles four expression forms:
@@ -1045,11 +1061,15 @@ Phase 2 reuses the tree + tokenStream from phase 1; only the walker and listener
 | Expression Form | Example | Resolution Strategy |
 | --- | --- | --- |
 | No expression | `resolveType('calculate')` | Method return type lookup |
-| With `(` | `resolveType('m', 'getTotal()')` | Strip `()`, lookup method return type |
-| With `.` | `resolveType('m', 'acc.Name')` | Resolve root variable, then field via matcher |
-| Plain name | `resolveType('m', 'rate')` | Method scope → class fields → classify |
+| With `(` | `resolveType('m(decimal)', 'getTotal()')` | Strip `()`, lookup method return type |
+| With `.` | `resolveType('m(decimal)', 'acc.Name')` | Resolve root variable, then field via matcher |
+| Plain name | `resolveType('m(decimal)', 'rate')` | Member scope → class fields → classify |
 
-Variable resolution priority: **method-local scope > class fields** (shadowing).
+Variable resolution priority: **member scope > class fields** (shadowing).
+
+Two enclosing lookups exist in `astUtils`: `getEnclosingMethodName(ctx)` gives the bare method name
+for return-type lookups (`methodTypeTable`), while `getEnclosingScope(ctx)` gives the scope key
+(method signature, constructor signature, or `CLASS_SCOPE`) for variable lookups.
 
 ### Type Domain Predicates
 
@@ -1059,6 +1079,8 @@ Type-domain questions live in `TypeRegistry`, not in mutators or `BaseListener`:
 | --- | --- | --- |
 | `isNumericOperand(method, expr)` | `ArithmeticOperatorMutator`, `ArithmeticOperatorDeletionMutator`, `UnaryOperatorInsertionMutator` | Returns `false` for string literals and non-numeric resolved types; `true` (permissive) when type is unresolvable |
 | `isNumericReturn(method)` | `NegationMutator` | Returns `true` only when the method's return type is a numeric primitive |
+| `isFinal(scope, name)` | `UnaryOperatorInsertionMutator` | Returns `true` when the name resolves to a final local, parameter or field; a scope variable shadows a field |
+| `isSameType(a, b)` (exported function) | `ArgumentPropagationMutator`, `NakedReceiverMutator` | Primitives compare by coarse `ApexType`; other types by canonical lower-cased full name, with `T[]` equal to `List<T>` |
 
 `NUMERIC_TYPES` (Integer, Long, Double, Decimal) is defined once in `TypeRegistry.ts`. Adding support for new numeric-domain predicates requires changing only this file.
 
@@ -1159,8 +1181,8 @@ Source Code ─── Parse #1 (TypeDiscoverer) ──► TypeRegistry
 │              TYPE-AWARE METHOD MUTATIONS                          │
 │                                                                  │
 │  NonVoidMethodCallMutator    x = foo() → x = <default_for_type> │
-│  ArgumentPropagationMutator  foo(a, b) → a  (if types match)    │
-│  NakedReceiverMutator        obj.method() → obj (if types match)│
+│  ArgumentPropagationMutator  foo(a, b) → a  (if types equal)    │
+│  NakedReceiverMutator        obj.method() → obj (if types equal)│
 ├──────────────────────────────────────────────────────────────────┤
 │                  CONSTANT MUTATION (PIT CRCR)                    │
 │                                                                  │
@@ -1175,7 +1197,7 @@ Source Code ─── Parse #1 (TypeDiscoverer) ──► TypeRegistry
 │                                                                  │
 │  ConstructorCallMutator      new T(...) → null                   │
 │  MemberVariableMutator       Integer x = 5 → Integer x          │
-│  UnaryOperatorInsertionMutator  x → ±x  (numeric vars/params only)│
+│  UnaryOperatorInsertionMutator  x → ±x  (non-final numeric vars)│
 └──────────────────────────────────────────────────────────────────┘
 ```
 
@@ -1189,11 +1211,11 @@ Source Code ─── Parse #1 (TypeDiscoverer) ──► TypeRegistry
 | FalseReturnMutator | Yes | Must target boolean methods only |
 | NegationMutator | Yes | Must target numeric methods only |
 | NonVoidMethodCallMutator | Yes | Default value depends on LHS type |
-| ArgumentPropagationMutator | Yes | Must match argument type to return type |
-| NakedReceiverMutator | Yes | Must match receiver type to return type |
+| ArgumentPropagationMutator | Yes | Argument type must equal the return type (`isSameType`) |
+| NakedReceiverMutator | Yes | Receiver type must equal the return type (`isSameType`) |
 | ArithmeticOperatorMutator | Yes | Must skip string concatenation (`+`) |
 | ArithmeticOperatorDeletionMutator | Yes | Must skip string concatenation (`+`) |
-| UnaryOperatorInsertionMutator | Yes | Must target numeric variables/parameters only |
+| UnaryOperatorInsertionMutator | Yes | Numeric, non-final variables only; never an assignment target or the operand of an existing `++`/`--` |
 | InlineConstantMutator | Yes | Null literal replacement depends on declared/return type |
 
 ---
@@ -2407,7 +2429,7 @@ A `T[]` type defaults to `new List<T>()`.
 
 `typeRef()` is used instead of `children[0]` to handle modifiers like `final` that shift child indices.
 
-### Expression Type Classification (`astUtils.resolveExpressionApexType`)
+### Expression Type Classification (`astUtils.resolveExpressionType`)
 
 Numeric literal classification follows Apex language rules:
 
@@ -2418,7 +2440,7 @@ text starts with digit?
     └─ otherwise           ──► INTEGER
 ```
 
-This enables `ArgumentPropagationMutator` to correctly match numeric arguments to method parameter types.
+`resolveExpressionType` returns a `ResolvedType`, which lets `ArgumentPropagationMutator` compare numeric arguments to method parameter types with `isSameType`.
 
 ---
 

@@ -2,13 +2,12 @@ import { ParserRuleContext } from 'antlr4ts'
 import {
   DotExpressionContext,
   MethodCallExpressionContext,
-  MethodDeclarationContext,
   NewExpressionContext,
 } from 'apex-parser'
 import { NonVoidMethodCallMutator } from '../../../src/mutator/nonVoidMethodCallMutator.js'
 import type { TypeMatcher } from '../../../src/service/typeMatcher.js'
 import { APEX_TYPE, ApexType } from '../../../src/type/ApexMethod.js'
-import { TypeRegistry } from '../../../src/type/TypeRegistry.js'
+import type { TypeRegistry } from '../../../src/type/TypeRegistry.js'
 import { TestUtil } from '../../utils/testUtil.js'
 
 function createTypeRegistryWithVars(
@@ -17,8 +16,10 @@ function createTypeRegistryWithVars(
   classFields?: Map<string, string>,
   matchers?: TypeMatcher[]
 ): TypeRegistry {
-  const variableScopes = new Map([[methodName, variables]])
-  return new TypeRegistry(
+  const variableScopes = new Map([
+    [TestUtil.methodScope(methodName), variables],
+  ])
+  return TestUtil.createTypeRegistry(
     new Map(),
     variableScopes,
     classFields ?? new Map(),
@@ -27,15 +28,8 @@ function createTypeRegistryWithVars(
 }
 
 function setEnclosingMethod(ctx: ParserRuleContext, methodName: string): void {
-  const methodCtx = Object.create(MethodDeclarationContext.prototype)
-  methodCtx.children = [
-    { text: 'void' },
-    { text: methodName },
-    { text: '(' },
-    { text: ')' },
-  ]
   Object.defineProperty(ctx, 'parent', {
-    value: methodCtx,
+    value: TestUtil.createEnclosingMethod(methodName),
     writable: true,
     configurable: true,
   })
@@ -66,7 +60,7 @@ const createMethodCallExpression = (
     start: TestUtil.createToken(1, 0),
     stop: TestUtil.createToken(1, methodCallText.length),
     childCount: 1,
-    parent: null,
+    parent: undefined,
     children: [],
     getChild: () => null,
   } as unknown as ParserRuleContext
@@ -81,7 +75,7 @@ const createDotExpression = (text: string): ParserRuleContext => {
     start: TestUtil.createToken(1, 0),
     stop: TestUtil.createToken(1, text.length),
     childCount: 1,
-    parent: null,
+    parent: undefined,
     children: [],
     getChild: () => null,
   } as unknown as ParserRuleContext
@@ -375,7 +369,7 @@ describe('NonVoidMethodCallMutator', () => {
         expect(sut._mutations[0].replacement).toBe("''")
       })
 
-      it('Given no enclosing method, When assigning method call, Then should NOT mutate', () => {
+      it('Given target only declared in a method scope and no enclosing member, When assigning method call, Then should NOT mutate', () => {
         // Arrange
         const typeRegistry = createTypeRegistryWithVars(
           'testMethod',
@@ -1602,11 +1596,8 @@ describe('NonVoidMethodCallMutator', () => {
         expect(sut._mutations).toHaveLength(0)
       })
 
-      it('Given no enclosing method but class field exists with same name, When assigning method call, Then should NOT mutate (kills !methodName → false mutant)', () => {
+      it('Given no enclosing member and a class field, When assigning method call to it, Then should mutate with the field default', () => {
         // Arrange
-        // The guard `if (!methodName) { return }` with condition mutated to false would
-        // let execution continue. resolveType(null, 'x') falls back to classFields.get('x')
-        // which finds the type and would create a spurious mutation.
         const typeRegistry = createTypeRegistryWithVars(
           'testMethod',
           new Map(),
@@ -1616,13 +1607,13 @@ describe('NonVoidMethodCallMutator', () => {
         sut._mutations = []
         const methodCall = createMethodCallExpression('getValue()')
         const assignCtx = createAssignExpression('x', methodCall)
-        // No setEnclosingMethod — methodName will be null
 
         // Act
         sut.enterAssignExpression(assignCtx)
 
-        // Assert — must return early at !methodName, not fall through to classField resolution
-        expect(sut._mutations).toHaveLength(0)
+        // Assert
+        expect(sut._mutations).toHaveLength(1)
+        expect(sut._mutations[0].replacement).toBe('0')
       })
 
       it('Given non-PRC RHS with MethodCallExpression child, When assigning to known variable, Then should NOT mutate (kills !(rhs instanceof PRC) → false mutant)', () => {

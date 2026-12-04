@@ -5,11 +5,24 @@ import {
   ApexParser,
   ApexParserListener,
   CaseInsensitiveInputStream,
+  type ClassBodyDeclarationContext,
   CommonTokenStream,
+  type ConstructorDeclarationContext,
+  type FieldDeclarationContext,
+  type FormalParameterContext,
+  type LocalVariableDeclarationContext,
+  type MethodDeclarationContext,
+  type ModifierContext,
   ParseTreeWalker,
+  type VariableDeclaratorsContext,
 } from 'apex-parser'
 import type { ApexMethod } from '../type/ApexMethod.js'
-import { classifyApexType, TypeRegistry } from '../type/TypeRegistry.js'
+import { constructorScopeKey, methodScopeKey } from '../type/scopeKey.js'
+import {
+  classifyApexType,
+  type FinalDeclarations,
+  TypeRegistry,
+} from '../type/TypeRegistry.js'
 import { TypeMatcher } from './typeMatcher.js'
 
 /**
@@ -38,12 +51,22 @@ const delimiterDepthDelta = (ch: string): number => {
   return 0
 }
 
+const identifierSet = (names: ReadonlySet<string>): Set<string> =>
+  new Set([...names].map(name => name.toLowerCase()))
+
+const hasFinal = (modifiers: ModifierContext[]): boolean =>
+  modifiers.some(m => m.FINAL() !== undefined)
+
 class TypeDiscoverListener implements ApexParserListener {
   private _methodTypeTable: Map<string, ApexMethod> = new Map()
   private _variableScopes: Map<string, Map<string, string>> = new Map()
   private _classFields: Map<string, string> = new Map()
-  private currentMethodName: string | undefined
-  private currentMethodVariables: Map<string, string> = new Map()
+  private currentScopeKey: string | undefined
+  private currentScopeVariables: Map<string, string> = new Map()
+  private _finalScopes: Map<string, Set<string>> = new Map()
+  private _finalFields: Set<string> = new Set()
+  private _nonFinalFields: Set<string> = new Set()
+  private currentScopeFinals: Set<string> = new Set()
 
   constructor(private matchers: TypeMatcher[]) {}
 
@@ -59,15 +82,45 @@ class TypeDiscoverListener implements ApexParserListener {
     return this._classFields
   }
 
-  enterMethodDeclaration(ctx: ParserRuleContext): void {
+  // Fields are one table across the outer class and its inner classes, so a
+  // name is final only when every field declared with it is final.
+  get finalDeclarations(): FinalDeclarations {
+    const nonFinal = identifierSet(this._nonFinalFields)
+    const fields = new Set(
+      [...identifierSet(this._finalFields)].filter(name => !nonFinal.has(name))
+    )
+    return { scopes: this._finalScopes, fields }
+  }
+
+  private openScope(key: string): void {
+    this.currentScopeKey = key
+    this.currentScopeVariables = new Map()
+    this.currentScopeFinals = new Set()
+  }
+
+  private closeScope(): void {
+    // Close always follows a matching open, so the key is always set.
+    this._variableScopes.set(
+      this.currentScopeKey as string,
+      this.currentScopeVariables
+    )
+    this._finalScopes.set(
+      this.currentScopeKey as string,
+      this.currentScopeFinals
+    )
+    this.currentScopeKey = undefined
+    this.currentScopeVariables = new Map()
+    this.currentScopeFinals = new Set()
+  }
+
+  enterMethodDeclaration(ctx: MethodDeclarationContext): void {
     // apex-parser always emits exactly 4 children for a methodDeclaration
     // (typeRef, id, formalParameters, body), each with non-empty text.
     const children = ctx.children as ParseTree[]
     const returnType = children[0].text
     const methodName = children[1].text
 
-    this.currentMethodName = methodName
-    this.currentMethodVariables = new Map()
+    this.openScope(methodScopeKey(ctx))
 
     const lowerReturnType = returnType.toLowerCase()
     let elementType: string | undefined
@@ -146,32 +199,49 @@ class TypeDiscoverListener implements ApexParserListener {
     return count
   }
 
-  exitMethodDeclaration(_ctx: ParserRuleContext): void {
-    // Exit always follows a matching enter, so the method name is always set.
-    this._variableScopes.set(
-      this.currentMethodName as string,
-      this.currentMethodVariables
+  enterConstructorDeclaration(ctx: ConstructorDeclarationContext): void {
+    this.openScope(constructorScopeKey(ctx))
+  }
+
+  exitConstructorDeclaration(): void {
+    this.closeScope()
+  }
+
+  exitMethodDeclaration(): void {
+    this.closeScope()
+  }
+
+  enterLocalVariableDeclaration(ctx: LocalVariableDeclarationContext): void {
+    this.recordDeclarators(
+      ctx.typeRef().text,
+      ctx.variableDeclarators(),
+      this.currentScopeVariables,
+      hasFinal(ctx.modifier()) ? this.currentScopeFinals : undefined
     )
-    this.currentMethodName = undefined
-    this.currentMethodVariables = new Map()
   }
 
-  enterLocalVariableDeclaration(ctx: ParserRuleContext): void {
-    this.trackVariableDeclaration(ctx, this.currentMethodVariables)
-  }
-
-  enterFormalParameter(ctx: ParserRuleContext): void {
-    // A formalParameter always ends with the type and name pair; any leading
-    // annotations or modifiers sit before them.
-    const children = ctx.children as ParseTree[]
-    const typeName = children[children.length - 2].text
-    const paramName = children[children.length - 1].text
-    this.currentMethodVariables.set(paramName, typeName.toLowerCase())
+  enterFormalParameter(ctx: FormalParameterContext): void {
+    const name = ctx.id().text
+    const typeName = ctx.typeRef().text
+    this.currentScopeVariables.set(name, typeName.toLowerCase())
+    if (hasFinal(ctx.modifier())) {
+      this.currentScopeFinals.add(name)
+    }
     this.collectToMatchers(typeName)
   }
 
-  enterFieldDeclaration(ctx: ParserRuleContext): void {
-    this.trackVariableDeclaration(ctx, this._classFields)
+  enterFieldDeclaration(ctx: FieldDeclarationContext): void {
+    // A parsed field always sits in a memberDeclaration under a
+    // classBodyDeclaration, which carries its modifiers.
+    const declaration = ctx.parent?.parent as ClassBodyDeclarationContext
+    this.recordDeclarators(
+      ctx.typeRef().text,
+      ctx.variableDeclarators(),
+      this._classFields,
+      hasFinal(declaration.modifier())
+        ? this._finalFields
+        : this._nonFinalFields
+    )
   }
 
   enterEnhancedForControl(ctx: ParserRuleContext): void {
@@ -179,7 +249,7 @@ class TypeDiscoverListener implements ApexParserListener {
     const children = ctx.children as ParseTree[]
     const typeName = children[0].text
     const varName = children[1].text
-    this.currentMethodVariables.set(varName, typeName.toLowerCase())
+    this.currentScopeVariables.set(varName, typeName.toLowerCase())
     this.collectToMatchers(typeName)
   }
 
@@ -189,22 +259,21 @@ class TypeDiscoverListener implements ApexParserListener {
     const children = ctx.children as ParseTree[]
     const typeName = children[children.length - CATCH_TYPE_OFFSET].text
     const varName = children[children.length - CATCH_VAR_OFFSET].text
-    this.currentMethodVariables.set(varName, typeName.toLowerCase())
+    this.currentScopeVariables.set(varName, typeName.toLowerCase())
     this.collectToMatchers(typeName)
   }
 
-  private trackVariableDeclaration(
-    ctx: ParserRuleContext,
-    target: Map<string, string>
+  private recordDeclarators(
+    typeName: string,
+    declarators: VariableDeclaratorsContext,
+    target: Map<string, string>,
+    names: Set<string> | undefined
   ): void {
-    // ANTLR keeps the whole declarator list in ONE child (e.g. `x=5,y=6`), so
-    // every child after the type contributes a name via split-on-equals.
-    const children = ctx.children as ParseTree[]
-    const typeName = children[0].text
     this.collectToMatchers(typeName)
-    for (let i = 1; i < children.length; i++) {
-      const varName = children[i].text.split('=')[0]
-      target.set(varName, typeName.toLowerCase())
+    for (const declarator of declarators.variableDeclarator()) {
+      const name = declarator.id().text
+      target.set(name, typeName.toLowerCase())
+      names?.add(name)
     }
   }
 
@@ -247,6 +316,7 @@ export class TypeDiscoverer {
       listener.methodTypeTable,
       listener.variableScopes,
       listener.classFields,
+      listener.finalDeclarations,
       this.matchers
     )
 

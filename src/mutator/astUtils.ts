@@ -2,34 +2,80 @@ import { ParserRuleContext } from 'antlr4ts'
 import { Interval } from 'antlr4ts/misc/Interval.js'
 import type { ParseTree } from 'antlr4ts/tree/ParseTree.js'
 import {
+  ConstructorDeclarationContext,
   DotMethodCallContext,
   ExpressionListContext,
   MethodDeclarationContext,
 } from 'apex-parser'
-import type { ApexType } from '../type/ApexMethod.js'
 import { APEX_TYPE } from '../type/ApexMethod.js'
+import {
+  CLASS_SCOPE,
+  constructorScopeKey,
+  methodScopeKey,
+} from '../type/scopeKey.js'
 import type { ResolvedType, TypeRegistry } from '../type/TypeRegistry.js'
+
+const INTEGER_LITERAL: ResolvedType = {
+  apexType: APEX_TYPE.INTEGER,
+  typeName: 'Integer',
+}
+const LONG_LITERAL: ResolvedType = {
+  apexType: APEX_TYPE.LONG,
+  typeName: 'Long',
+}
+const DOUBLE_LITERAL: ResolvedType = {
+  apexType: APEX_TYPE.DOUBLE,
+  typeName: 'Double',
+}
+const STRING_LITERAL: ResolvedType = {
+  apexType: APEX_TYPE.STRING,
+  typeName: 'String',
+}
+const BOOLEAN_LITERAL: ResolvedType = {
+  apexType: APEX_TYPE.BOOLEAN,
+  typeName: 'Boolean',
+}
 
 interface DotMethodCallInfo {
   dotMethodCall: DotMethodCallContext
   methodName: string
-  enclosingMethod: string
+  scope: string
   returnType: ResolvedType
 }
 
-export function getEnclosingMethodName(ctx: ParserRuleContext): string | null {
-  let current: ParserRuleContext | undefined = ctx.parent as
-    | ParserRuleContext
-    | undefined
-  while (current) {
-    if (current instanceof MethodDeclarationContext) {
-      // A methodDeclaration always has 4 children, so child 1 is present.
-      // Stryker disable next-line OptionalChaining: index 1 always exists.
-      return current.children?.[1]?.text ?? null
-    }
-    current = current.parent as ParserRuleContext | undefined
+export function findAncestor(
+  ctx: ParserRuleContext,
+  matches: (node: ParserRuleContext) => boolean
+): ParserRuleContext | undefined {
+  let current = ctx.parent
+  while (current && !matches(current)) {
+    current = current.parent
   }
-  return null
+  return current
+}
+
+const isMethod = (node: ParserRuleContext): boolean =>
+  node instanceof MethodDeclarationContext
+
+const isMember = (node: ParserRuleContext): boolean =>
+  isMethod(node) || node instanceof ConstructorDeclarationContext
+
+export function getEnclosingMethodName(ctx: ParserRuleContext): string | null {
+  const method = findAncestor(ctx, isMethod)
+  // A methodDeclaration always has 4 children, so child 1 is present.
+  // Stryker disable next-line OptionalChaining: index 1 always exists.
+  return method?.children?.[1]?.text ?? null
+}
+
+export function getEnclosingScope(ctx: ParserRuleContext): string {
+  const member = findAncestor(ctx, isMember)
+  if (member instanceof MethodDeclarationContext) {
+    return methodScopeKey(member)
+  }
+  if (member instanceof ConstructorDeclarationContext) {
+    return constructorScopeKey(member)
+  }
+  return CLASS_SCOPE
 }
 
 export function resolveDotMethodCall(
@@ -53,15 +99,9 @@ export function resolveDotMethodCall(
   }
 
   const methodName = lastChild.children[0].text
-  const enclosingMethod = getEnclosingMethodName(ctx)
-  if (!enclosingMethod) {
-    return null
-  }
+  const scope = getEnclosingScope(ctx)
 
-  const returnType = typeRegistry.resolveType(
-    enclosingMethod,
-    `${methodName}()`
-  )
+  const returnType = typeRegistry.resolveType(scope, `${methodName}()`)
   if (!returnType) {
     return null
   }
@@ -69,7 +109,7 @@ export function resolveDotMethodCall(
   return {
     dotMethodCall: lastChild,
     methodName,
-    enclosingMethod,
+    scope,
     returnType,
   }
 }
@@ -94,22 +134,21 @@ export function extractArguments(
   return []
 }
 
-export function resolveExpressionApexType(
+export function resolveExpressionType(
   text: string,
-  enclosingMethod: string,
+  scope: string,
   typeRegistry: TypeRegistry
-): ApexType | null {
+): ResolvedType | null {
   if (/^\d/.test(text)) {
-    if (/L$/i.test(text)) return APEX_TYPE.LONG
-    if (text.includes('.')) return APEX_TYPE.DOUBLE
-    return APEX_TYPE.INTEGER
+    if (/L$/i.test(text)) return LONG_LITERAL
+    if (text.includes('.')) return DOUBLE_LITERAL
+    return INTEGER_LITERAL
   }
-  if (text.startsWith("'")) return APEX_TYPE.STRING
+  if (text.startsWith("'")) return STRING_LITERAL
   const lower = text.toLowerCase()
-  if (lower === 'true' || lower === 'false') return APEX_TYPE.BOOLEAN
+  if (lower === 'true' || lower === 'false') return BOOLEAN_LITERAL
 
-  const resolved = typeRegistry.resolveType(enclosingMethod, text)
-  return resolved?.apexType ?? null
+  return typeRegistry.resolveType(scope, text)
 }
 
 // ParserRuleContext.text joins token texts and drops the hidden channel, so

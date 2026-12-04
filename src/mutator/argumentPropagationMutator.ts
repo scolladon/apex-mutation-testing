@@ -1,11 +1,14 @@
 import { ParserRuleContext } from 'antlr4ts'
 import { DotExpressionContext, MethodCallExpressionContext } from 'apex-parser'
-import type { ApexType } from '../type/ApexMethod.js'
-import { TypeRegistry } from '../type/TypeRegistry.js'
+import {
+  isSameType,
+  type ResolvedType,
+  TypeRegistry,
+} from '../type/TypeRegistry.js'
 import {
   extractArguments,
   resolveDotMethodCall,
-  resolveExpressionApexType,
+  resolveExpressionType,
   sourceText,
 } from './astUtils.js'
 import { BaseListener } from './baseListener.js'
@@ -29,13 +32,14 @@ export class ArgumentPropagationMutator extends BaseListener {
     }
 
     const methodName = methodCall.children[0].text
-    const enclosingMethod = this.getEnclosingMethodName(ctx)
-    if (!this.typeRegistry || !enclosingMethod) {
+    if (!this.typeRegistry) {
       return
     }
 
+    const scope = this.getEnclosingScope(ctx)
+
     const methodReturnType = this.typeRegistry.resolveType(
-      enclosingMethod,
+      scope,
       `${methodName}()`
     )
     if (!methodReturnType) {
@@ -50,12 +54,7 @@ export class ArgumentPropagationMutator extends BaseListener {
       return
     }
 
-    this.createMutationsForMatchingArgs(
-      ctx,
-      args,
-      methodReturnType.apexType,
-      enclosingMethod
-    )
+    this.createMutationsForMatchingArgs(ctx, args, methodReturnType, scope)
   }
 
   enterDotExpression(ctx: DotExpressionContext): void {
@@ -74,27 +73,18 @@ export class ArgumentPropagationMutator extends BaseListener {
       return
     }
 
-    this.createMutationsForMatchingArgs(
-      ctx,
-      args,
-      info.returnType.apexType,
-      info.enclosingMethod
-    )
+    this.createMutationsForMatchingArgs(ctx, args, info.returnType, info.scope)
   }
 
   private createMutationsForMatchingArgs(
     ctx: ParserRuleContext,
     args: ParserRuleContext[],
-    returnType: ApexType,
-    enclosingMethod: string
+    returnType: ResolvedType,
+    scope: string
   ): void {
     for (const arg of args) {
-      const argType = resolveExpressionApexType(
-        arg.text,
-        enclosingMethod,
-        this.typeRegistry!
-      )
-      if (argType === returnType) {
+      const argType = resolveExpressionType(arg.text, scope, this.typeRegistry!)
+      if (argType && isSameType(argType, returnType)) {
         this.createMutationFromParserRuleContext(ctx, sourceText(arg))
       }
     }

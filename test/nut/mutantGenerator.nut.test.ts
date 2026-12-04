@@ -31,4 +31,37 @@ public class AuraExceptionExample {
       expect(uoiMutations).toHaveLength(0)
     })
   })
+
+  describe('Given a constructor that assigns a field and a parameter to fields', () => {
+    it('Then should generate unary operators only on the parameter read', async () => {
+      // Arrange
+      const code = `
+public class JobRepositoryImpl {
+  private final ApexJobFactory factory;
+  private Integer count;
+  public JobRepositoryImpl(ApexJobFactory factory, Integer limitValue) {
+    this.factory = factory;
+    count = limitValue;
+  }
+}
+`
+      const typeRegistry = await new TypeDiscoverer().analyze(code)
+      const coveredLines = new Set([6, 7])
+
+      // Act
+      const sut = new MutantGenerator(keyEchoingMessages())
+      const { mutations } = sut.compute(code, coveredLines, typeRegistry)
+
+      // Assert
+      const uoiMutations = mutations.filter(
+        m => m.mutationName === 'UnaryOperatorInsertionMutator'
+      )
+      expect(uoiMutations.map(m => m.replacement)).toEqual([
+        'limitValue++',
+        '++limitValue',
+        'limitValue--',
+        '--limitValue',
+      ])
+    })
+  })
 })

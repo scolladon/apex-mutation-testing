@@ -149,6 +149,89 @@ describe('TypeDiscoverer', () => {
     })
   })
 
+  describe('local declarations', () => {
+    const scope = 'calculate()'
+
+    it('Given a final local, When analyze, Then the declared type is recorded rather than the modifier', async () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public Integer calculate() {
+            final Integer n = 1;
+            return 0;
+          }
+        }
+      `
+      const sut = new TypeDiscoverer()
+
+      // Act
+      const registry = await sut.analyze(code)
+
+      // Assert
+      expect(registry.resolveType(scope, 'n')?.apexType).toBe(APEX_TYPE.INTEGER)
+      expect(registry.resolveType(scope, 'final')).toBeNull()
+    })
+
+    it('Given several declarators, When analyze, Then each one is recorded with the declared type', async () => {
+      // Arrange
+      const code = `
+        public class TestClass {
+          public Integer calculate() {
+            String a = 'x', b = 'y';
+            return 0;
+          }
+        }
+      `
+      const sut = new TypeDiscoverer()
+
+      // Act
+      const registry = await sut.analyze(code)
+
+      // Assert
+      expect(registry.resolveType(scope, 'a')?.apexType).toBe(APEX_TYPE.STRING)
+      expect(registry.resolveType(scope, 'b')?.apexType).toBe(APEX_TYPE.STRING)
+    })
+  })
+
+  describe('finality', () => {
+    it.each([
+      { title: 'a final local', name: 'n', expected: true },
+      { title: 'a non-final local', name: 'm', expected: false },
+      { title: 'a final parameter', name: 'p', expected: true },
+      { title: 'a non-final parameter', name: 'q', expected: false },
+      { title: 'a final field', name: 'f', expected: true },
+      { title: 'a static final field', name: 'S', expected: true },
+      { title: 'a non-final field', name: 'g', expected: false },
+      { title: 'the first final declarator', name: 'a', expected: true },
+      { title: 'the second final declarator', name: 'b', expected: true },
+    ])(
+      'Given $title, When isFinal, Then returns $expected',
+      async ({ name, expected }) => {
+        // Arrange
+        const code = `
+          public class TestClass {
+            private final Integer f = 1;
+            private static final Integer S = 1;
+            private Integer g = 1;
+            public Integer calculate(final Integer p, Integer q) {
+              final Integer n = 1;
+              Integer m = 1;
+              final Integer a = 1, b = 2;
+              return 0;
+            }
+          }
+        `
+        const sut = await new TypeDiscoverer().analyze(code)
+
+        // Act
+        const result = sut.isFinal('calculate(integer,integer)', name)
+
+        // Assert
+        expect(result).toBe(expected)
+      }
+    )
+  })
+
   describe('variable scopes', () => {
     it('Given local variable, When analyze, Then registry resolves variable type scoped to method', async () => {
       // Arrange
@@ -166,7 +249,7 @@ describe('TypeDiscoverer', () => {
       const registry = await sut.analyze(code)
 
       // Assert
-      const result = registry.resolveType('calculate', 'name')
+      const result = registry.resolveType('calculate()', 'name')
       expect(result).toEqual({
         apexType: APEX_TYPE.STRING,
         typeName: 'string',
@@ -188,7 +271,7 @@ describe('TypeDiscoverer', () => {
       const registry = await sut.analyze(code)
 
       // Assert
-      const result = registry.resolveType('calculate', 'rate')
+      const result = registry.resolveType('calculate(decimal)', 'rate')
       expect(result).toEqual({
         apexType: APEX_TYPE.DECIMAL,
         typeName: 'decimal',
@@ -218,7 +301,7 @@ describe('TypeDiscoverer', () => {
       const registry = await sut.analyze(code)
 
       // Assert
-      const result = registry.resolveType('process', 'a')
+      const result = registry.resolveType('process()', 'a')
       expect(result).toEqual({
         apexType: APEX_TYPE.VOID,
         typeName: 'account',
@@ -244,7 +327,7 @@ describe('TypeDiscoverer', () => {
       const registry = await sut.analyze(code)
 
       // Assert
-      const result = registry.resolveType('process', 'e')
+      const result = registry.resolveType('process()', 'e')
       expect(result).toEqual({
         apexType: APEX_TYPE.VOID,
         typeName: 'exception',
@@ -270,7 +353,7 @@ describe('TypeDiscoverer', () => {
       const registry = await sut.analyze(code)
 
       // Assert
-      const result = registry.resolveType('process', 'ex')
+      const result = registry.resolveType('process()', 'ex')
       expect(result).toEqual({
         apexType: APEX_TYPE.VOID,
         typeName: 'dmlexception',
@@ -298,11 +381,11 @@ describe('TypeDiscoverer', () => {
       const registry = await sut.analyze(code)
 
       // Assert
-      expect(registry.resolveType('process', 'dmlEx')).toEqual({
+      expect(registry.resolveType('process()', 'dmlEx')).toEqual({
         apexType: APEX_TYPE.VOID,
         typeName: 'dmlexception',
       })
-      expect(registry.resolveType('process', 'e')).toEqual({
+      expect(registry.resolveType('process()', 'e')).toEqual({
         apexType: APEX_TYPE.VOID,
         typeName: 'exception',
       })
@@ -326,17 +409,39 @@ describe('TypeDiscoverer', () => {
       const registry = await sut.analyze(code)
 
       // Assert
-      const resultA = registry.resolveType('methodA', 'x')
+      const resultA = registry.resolveType('methoda()', 'x')
       expect(resultA).toEqual({
         apexType: APEX_TYPE.STRING,
         typeName: 'string',
       })
 
-      const resultB = registry.resolveType('methodB', 'x')
+      const resultB = registry.resolveType('methodb()', 'x')
       expect(resultB).toEqual({
         apexType: APEX_TYPE.INTEGER,
         typeName: 'integer',
       })
+    })
+
+    it('Given overloads m(String s) and m(Integer s), When analyze, Then each overload resolves its own s', async () => {
+      // Arrange
+      const code = `
+        public class Sample {
+          public void m(String s) {}
+          public void m(Integer s) {}
+        }
+      `
+      const sut = new TypeDiscoverer()
+
+      // Act
+      const registry = await sut.analyze(code)
+
+      // Assert
+      expect(registry.resolveType('m(string)', 's')?.apexType).toBe(
+        APEX_TYPE.STRING
+      )
+      expect(registry.resolveType('m(integer)', 's')?.apexType).toBe(
+        APEX_TYPE.INTEGER
+      )
     })
   })
 
@@ -357,7 +462,7 @@ describe('TypeDiscoverer', () => {
       const registry = await sut.analyze(code)
 
       // Assert
-      const result = registry.resolveType('calculate', 'label')
+      const result = registry.resolveType('calculate()', 'label')
       expect(result).toEqual({
         apexType: APEX_TYPE.STRING,
         typeName: 'string',
@@ -380,7 +485,7 @@ describe('TypeDiscoverer', () => {
       const registry = await sut.analyze(code)
 
       // Assert
-      const result = registry.resolveType('doWork', 'value')
+      const result = registry.resolveType('dowork()', 'value')
       expect(result).toEqual({
         apexType: APEX_TYPE.INTEGER,
         typeName: 'integer',
@@ -689,7 +794,7 @@ describe('TypeDiscoverer', () => {
       const registry = await sut.analyze(code)
 
       // Assert — type 'Decimal' is at length-2 regardless of annotation prefix
-      const result = registry.resolveType('calculate', 'rate')
+      const result = registry.resolveType('calculate(decimal)', 'rate')
       expect(result).toEqual({
         apexType: APEX_TYPE.DECIMAL,
         typeName: 'decimal',
@@ -711,7 +816,7 @@ describe('TypeDiscoverer', () => {
       const registry = await sut.analyze(code)
 
       // Assert — length-2 gives 'Integer', not 'final' (which would be at length-3)
-      const result = registry.resolveType('format', 'value')
+      const result = registry.resolveType('format(integer)', 'value')
       expect(result).toEqual({
         apexType: APEX_TYPE.INTEGER,
         typeName: 'integer',
@@ -774,8 +879,8 @@ describe('TypeDiscoverer', () => {
       const registry = await sut.analyze(code)
 
       // Assert — 'String' should not be a variable in scope
-      expect(registry.resolveType('process', 'String')).toBeNull()
-      expect(registry.resolveType('process', 'name')).not.toBeNull()
+      expect(registry.resolveType('process()', 'String')).toBeNull()
+      expect(registry.resolveType('process()', 'name')).not.toBeNull()
     })
 
     it('Given variable declaration with initializer, When analyze, Then variable name (not equals sign) is tracked', async () => {
@@ -793,15 +898,15 @@ describe('TypeDiscoverer', () => {
       const registry = await sut.analyze(code)
 
       // Assert — variable 'count' tracked, '=' not tracked as variable
-      expect(registry.resolveType('process', 'count')).toEqual({
+      expect(registry.resolveType('process()', 'count')).toEqual({
         apexType: APEX_TYPE.INTEGER,
         typeName: 'integer',
       })
-      expect(registry.resolveType('process', '=')).toBeNull()
+      expect(registry.resolveType('process()', '=')).toBeNull()
     })
 
     it('Given field declaration without initializer, When analyze, Then field is tracked', async () => {
-      // Arrange — exercises trackVariableDeclaration for fields
+      // Arrange
       const code = `
         public class TestClass {
           Integer count;
@@ -814,11 +919,11 @@ describe('TypeDiscoverer', () => {
       const registry = await sut.analyze(code)
 
       // Assert — field tracked, type name itself not tracked as field
-      expect(registry.resolveType('process', 'count')).toEqual({
+      expect(registry.resolveType('process()', 'count')).toEqual({
         apexType: APEX_TYPE.INTEGER,
         typeName: 'integer',
       })
-      expect(registry.resolveType('process', 'Integer')).toBeNull()
+      expect(registry.resolveType('process()', 'Integer')).toBeNull()
     })
 
     it('Given multiple local variables declared together, When analyze, Then first variable name is extracted via split', async () => {
@@ -840,7 +945,7 @@ describe('TypeDiscoverer', () => {
       // Assert — the VariableDeclaratorsContext text is "greeting='hello',farewell='bye'"
       // split('=')[0] = 'greeting' (the first variable name before the '=')
       // A split('') mutant would yield 'g' instead of 'greeting'
-      expect(registry.resolveType('process', 'greeting')).toEqual({
+      expect(registry.resolveType('process()', 'greeting')).toEqual({
         apexType: APEX_TYPE.STRING,
         typeName: 'string',
       })
@@ -862,17 +967,15 @@ describe('TypeDiscoverer', () => {
       const registry = await sut.analyze(code)
 
       // Assert — 'label' is correctly extracted by split('=')[0]; 'l' (from split('')[0]) would not match
-      expect(registry.resolveType('process', 'label')).toEqual({
+      expect(registry.resolveType('process()', 'label')).toEqual({
         apexType: APEX_TYPE.STRING,
         typeName: 'string',
       })
-      expect(registry.resolveType('process', 'l')).toBeNull()
+      expect(registry.resolveType('process()', 'l')).toBeNull()
     })
 
     it('Given comma is never a direct child of localVariableDeclaration, When analyze, Then comma is not tracked as a variable name', async () => {
-      // Arrange — the ',' filter in trackVariableDeclaration protects against comma leaking in.
-      // In ANTLR's Apex grammar, multiple declarators are grouped in a VariableDeclaratorsContext,
-      // so ',' never appears as a direct child of localVariableDeclaration.
+      // Arrange — declarator names come from each declarator id, never from separator tokens.
       // This test documents and verifies that intent: comma must not become a variable name.
       const code = `
         public class TestClass {
@@ -887,18 +990,16 @@ describe('TypeDiscoverer', () => {
       const registry = await sut.analyze(code)
 
       // Assert — ',' is never tracked as a variable regardless of && vs || in the filter
-      expect(registry.resolveType('process', ',')).toBeNull()
+      expect(registry.resolveType('process()', ',')).toBeNull()
       // 'a' is correctly tracked as an Integer variable
-      expect(registry.resolveType('process', 'a')).toEqual({
+      expect(registry.resolveType('process()', 'a')).toEqual({
         apexType: APEX_TYPE.INTEGER,
         typeName: 'integer',
       })
     })
 
     it('Given equals sign is never a direct child of localVariableDeclaration, When analyze, Then equals is not tracked as a variable name', async () => {
-      // Arrange — the '=' filter in trackVariableDeclaration protects against '=' leaking in.
-      // The VariableDeclaratorsContext wraps declarators so '=' never appears at the declaration level.
-      // This confirms the filter's intent: '=' must not become a variable name.
+      // Arrange — declarator names come from each declarator id, never from the initializer.
       const code = `
         public class TestClass {
           public void process() {
@@ -912,9 +1013,9 @@ describe('TypeDiscoverer', () => {
       const registry = await sut.analyze(code)
 
       // Assert — '=' is never tracked as a variable name
-      expect(registry.resolveType('process', '=')).toBeNull()
+      expect(registry.resolveType('process()', '=')).toBeNull()
       // 'message' is tracked correctly
-      expect(registry.resolveType('process', 'message')).toEqual({
+      expect(registry.resolveType('process()', 'message')).toEqual({
         apexType: APEX_TYPE.STRING,
         typeName: 'string',
       })
@@ -967,17 +1068,17 @@ describe('TypeDiscoverer', () => {
       const registry = await sut.analyze(code)
 
       // Assert — each method has only its own variable
-      expect(registry.resolveType('methodA', 'flag')).toEqual({
+      expect(registry.resolveType('methoda()', 'flag')).toEqual({
         apexType: APEX_TYPE.BOOLEAN,
         typeName: 'boolean',
       })
-      expect(registry.resolveType('methodB', 'today')).toEqual({
+      expect(registry.resolveType('methodb()', 'today')).toEqual({
         apexType: APEX_TYPE.DATE,
         typeName: 'date',
       })
       // Variables must not bleed across methods
-      expect(registry.resolveType('methodA', 'today')).toBeNull()
-      expect(registry.resolveType('methodB', 'flag')).toBeNull()
+      expect(registry.resolveType('methoda()', 'today')).toBeNull()
+      expect(registry.resolveType('methodb()', 'flag')).toBeNull()
     })
 
     it('Given matchers with populate, When analyze, Then populate is called after all types are collected', async () => {
@@ -1158,17 +1259,17 @@ describe('TypeDiscoverer', () => {
         })
       )
 
-      expect(registry.resolveType('calculate', 'name')).toEqual({
+      expect(registry.resolveType('calculate(decimal)', 'name')).toEqual({
         apexType: APEX_TYPE.STRING,
         typeName: 'string',
       })
 
-      expect(registry.resolveType('calculate', 'rate')).toEqual({
+      expect(registry.resolveType('calculate(decimal)', 'rate')).toEqual({
         apexType: APEX_TYPE.DECIMAL,
         typeName: 'decimal',
       })
 
-      expect(registry.resolveType('calculate', 'label')).toEqual({
+      expect(registry.resolveType('calculate(decimal)', 'label')).toEqual({
         apexType: APEX_TYPE.STRING,
         typeName: 'string',
       })
@@ -1245,6 +1346,71 @@ describe('TypeDiscoverer', () => {
       }
       expect(typeRegistry.methodTypeTable.has('process/2')).toBe(true)
       expect(typeRegistry.methodTypeTable.has('process/3')).toBe(false)
+    })
+  })
+
+  describe('constructor scopes', () => {
+    it('Given a constructor with a parameter and a local, When analyze, Then both resolve under the constructor key', async () => {
+      // Arrange
+      const code = 'public class C { C(Integer n) { String s; } }'
+      const sut = new TypeDiscoverer()
+
+      // Act
+      const { typeRegistry } = await sut.analyzeFull(code)
+
+      // Assert
+      expect(typeRegistry.resolveType('new c(integer)', 'n')?.typeName).toBe(
+        'integer'
+      )
+      expect(typeRegistry.resolveType('new c(integer)', 's')?.typeName).toBe(
+        'string'
+      )
+    })
+
+    it('Given overloaded constructors sharing a parameter name, When analyze, Then each key keeps its own type', async () => {
+      // Arrange
+      const code = 'public class C { C(String s) {} C(Integer s) {} }'
+      const sut = new TypeDiscoverer()
+
+      // Act
+      const { typeRegistry } = await sut.analyzeFull(code)
+
+      // Assert
+      expect(typeRegistry.resolveType('new c(string)', 's')?.typeName).toBe(
+        'string'
+      )
+      expect(typeRegistry.resolveType('new c(integer)', 's')?.typeName).toBe(
+        'integer'
+      )
+    })
+
+    it('Given an inner class constructor, When analyze, Then its parameters resolve under the inner class name', async () => {
+      // Arrange
+      const code =
+        'public class O { class Inner { Inner(ApexJobFactory f, Integer i) {} } }'
+      const sut = new TypeDiscoverer()
+
+      // Act
+      const { typeRegistry } = await sut.analyzeFull(code)
+
+      // Assert
+      const key = 'new inner(apexjobfactory,integer)'
+      expect(typeRegistry.resolveType(key, 'i')?.typeName).toBe('integer')
+      expect(typeRegistry.resolveType(key, 'f')?.typeName).toBe(
+        'apexjobfactory'
+      )
+    })
+
+    it('Given a constructor variable, When resolving from a method scope, Then it is not visible', async () => {
+      // Arrange
+      const code = 'public class C { C(Integer n) {} void m() {} }'
+      const sut = new TypeDiscoverer()
+
+      // Act
+      const { typeRegistry } = await sut.analyzeFull(code)
+
+      // Assert
+      expect(typeRegistry.resolveType('m()', 'n')).toBeNull()
     })
   })
 
