@@ -7,7 +7,7 @@ import {
   MethodDeclarationContext,
 } from 'apex-parser'
 import { APEX_TYPE } from '../type/ApexMethod.js'
-import { CLASS_SCOPE } from '../type/scopeKey.js'
+import { CLASS_SCOPE, methodScopeKey } from '../type/scopeKey.js'
 import type { ResolvedType, TypeRegistry } from '../type/TypeRegistry.js'
 
 const INTEGER_LITERAL: ResolvedType = {
@@ -54,7 +54,16 @@ export function getEnclosingMethodName(ctx: ParserRuleContext): string | null {
 }
 
 export function getEnclosingScope(ctx: ParserRuleContext): string {
-  return getEnclosingMethodName(ctx) ?? CLASS_SCOPE
+  let current: ParserRuleContext | undefined = ctx.parent as
+    | ParserRuleContext
+    | undefined
+  while (current) {
+    if (current instanceof MethodDeclarationContext) {
+      return methodScopeKey(current)
+    }
+    current = current.parent as ParserRuleContext | undefined
+  }
+  return CLASS_SCOPE
 }
 
 export function resolveDotMethodCall(

@@ -22,6 +22,7 @@ import type { TypeMatcher } from '../../src/service/typeMatcher.js'
 import type { ApexClass } from '../../src/type/ApexClass.js'
 import type { ApexMethod } from '../../src/type/ApexMethod.js'
 import { TokenRange } from '../../src/type/ApexMutation.js'
+import { methodScopeKey } from '../../src/type/scopeKey.js'
 import type { TestClassResolutions } from '../../src/type/TestClassResolution.js'
 import { TypeRegistry } from '../../src/type/TypeRegistry.js'
 
@@ -503,7 +504,9 @@ export const TestUtil = {
 
   // The variable-scope key TypeRegistry is queried with for a no-arg method.
   methodScope(methodName: string): string {
-    return methodName
+    return methodScopeKey(
+      this.createEnclosingMethod(methodName) as MethodDeclarationContext
+    )
   },
 
   setParent(child: ParserRuleContext, parent: ParserRuleContext): void {

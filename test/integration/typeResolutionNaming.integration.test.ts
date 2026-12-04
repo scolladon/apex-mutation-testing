@@ -42,21 +42,21 @@ describe('Type resolution naming Integration', () => {
 
     it('Then a local variable declared with the namespaced sObject alias resolves to OBJECT', () => {
       // Act & Assert
-      expect(typeRegistry.resolveType('run', 'rec')?.apexType).toBe(
+      expect(typeRegistry.resolveType('run()', 'rec')?.apexType).toBe(
         APEX_TYPE.OBJECT
       )
     })
 
     it('Then a local variable declared with the foreign-namespace Apex class dotted spelling resolves to OBJECT', () => {
       // Act & Assert
-      expect(typeRegistry.resolveType('run', 'script')?.apexType).toBe(
+      expect(typeRegistry.resolveType('run()', 'script')?.apexType).toBe(
         APEX_TYPE.OBJECT
       )
     })
 
     it('Then a local variable declared with a standard object type resolves to OBJECT', () => {
       // Act & Assert
-      expect(typeRegistry.resolveType('run', 'acc')?.apexType).toBe(
+      expect(typeRegistry.resolveType('run()', 'acc')?.apexType).toBe(
         APEX_TYPE.OBJECT
       )
     })

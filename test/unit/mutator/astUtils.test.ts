@@ -192,7 +192,7 @@ describe('astUtils', () => {
       // Assert
       expect(result).not.toBeNull()
       expect(result!.methodName).toBe('transform')
-      expect(result!.scope).toBe('testMethod')
+      expect(result!.scope).toBe(TestUtil.methodScope('testMethod'))
       expect(result!.returnType.apexType).toBe(APEX_TYPE.STRING)
     })
 
@@ -650,7 +650,11 @@ describe('astUtils', () => {
       )
 
       // Act
-      const result = resolveExpressionType('input', 'testMethod', typeRegistry)
+      const result = resolveExpressionType(
+        'input',
+        TestUtil.methodScope('testMethod'),
+        typeRegistry
+      )
 
       // Assert
       expect(result?.apexType).toBe(APEX_TYPE.STRING)
@@ -757,7 +761,11 @@ describe('astUtils', () => {
 
       // Act
       const literal = resolveExpressionType('42', 'testMethod', typeRegistry)
-      const variable = resolveExpressionType('ids', 'testMethod', typeRegistry)
+      const variable = resolveExpressionType(
+        'ids',
+        TestUtil.methodScope('testMethod'),
+        typeRegistry
+      )
 
       // Assert
       expect(literal).toEqual({

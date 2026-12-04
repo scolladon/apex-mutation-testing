@@ -6,9 +6,11 @@ import {
   ApexParserListener,
   CaseInsensitiveInputStream,
   CommonTokenStream,
+  type MethodDeclarationContext,
   ParseTreeWalker,
 } from 'apex-parser'
 import type { ApexMethod } from '../type/ApexMethod.js'
+import { methodScopeKey } from '../type/scopeKey.js'
 import { classifyApexType, TypeRegistry } from '../type/TypeRegistry.js'
 import { TypeMatcher } from './typeMatcher.js'
 
@@ -42,8 +44,8 @@ class TypeDiscoverListener implements ApexParserListener {
   private _methodTypeTable: Map<string, ApexMethod> = new Map()
   private _variableScopes: Map<string, Map<string, string>> = new Map()
   private _classFields: Map<string, string> = new Map()
-  private currentMethodName: string | undefined
-  private currentMethodVariables: Map<string, string> = new Map()
+  private currentScopeKey: string | undefined
+  private currentScopeVariables: Map<string, string> = new Map()
 
   constructor(private matchers: TypeMatcher[]) {}
 
@@ -59,15 +61,29 @@ class TypeDiscoverListener implements ApexParserListener {
     return this._classFields
   }
 
-  enterMethodDeclaration(ctx: ParserRuleContext): void {
+  private openScope(key: string): void {
+    this.currentScopeKey = key
+    this.currentScopeVariables = new Map()
+  }
+
+  private closeScope(): void {
+    // Close always follows a matching open, so the key is always set.
+    this._variableScopes.set(
+      this.currentScopeKey as string,
+      this.currentScopeVariables
+    )
+    this.currentScopeKey = undefined
+    this.currentScopeVariables = new Map()
+  }
+
+  enterMethodDeclaration(ctx: MethodDeclarationContext): void {
     // apex-parser always emits exactly 4 children for a methodDeclaration
     // (typeRef, id, formalParameters, body), each with non-empty text.
     const children = ctx.children as ParseTree[]
     const returnType = children[0].text
     const methodName = children[1].text
 
-    this.currentMethodName = methodName
-    this.currentMethodVariables = new Map()
+    this.openScope(methodScopeKey(ctx))
 
     const lowerReturnType = returnType.toLowerCase()
     let elementType: string | undefined
@@ -146,18 +162,12 @@ class TypeDiscoverListener implements ApexParserListener {
     return count
   }
 
-  exitMethodDeclaration(_ctx: ParserRuleContext): void {
-    // Exit always follows a matching enter, so the method name is always set.
-    this._variableScopes.set(
-      this.currentMethodName as string,
-      this.currentMethodVariables
-    )
-    this.currentMethodName = undefined
-    this.currentMethodVariables = new Map()
+  exitMethodDeclaration(): void {
+    this.closeScope()
   }
 
   enterLocalVariableDeclaration(ctx: ParserRuleContext): void {
-    this.trackVariableDeclaration(ctx, this.currentMethodVariables)
+    this.trackVariableDeclaration(ctx, this.currentScopeVariables)
   }
 
   enterFormalParameter(ctx: ParserRuleContext): void {
@@ -166,7 +176,7 @@ class TypeDiscoverListener implements ApexParserListener {
     const children = ctx.children as ParseTree[]
     const typeName = children[children.length - 2].text
     const paramName = children[children.length - 1].text
-    this.currentMethodVariables.set(paramName, typeName.toLowerCase())
+    this.currentScopeVariables.set(paramName, typeName.toLowerCase())
     this.collectToMatchers(typeName)
   }
 
@@ -179,7 +189,7 @@ class TypeDiscoverListener implements ApexParserListener {
     const children = ctx.children as ParseTree[]
     const typeName = children[0].text
     const varName = children[1].text
-    this.currentMethodVariables.set(varName, typeName.toLowerCase())
+    this.currentScopeVariables.set(varName, typeName.toLowerCase())
     this.collectToMatchers(typeName)
   }
 
@@ -189,7 +199,7 @@ class TypeDiscoverListener implements ApexParserListener {
     const children = ctx.children as ParseTree[]
     const typeName = children[children.length - CATCH_TYPE_OFFSET].text
     const varName = children[children.length - CATCH_VAR_OFFSET].text
-    this.currentMethodVariables.set(varName, typeName.toLowerCase())
+    this.currentScopeVariables.set(varName, typeName.toLowerCase())
     this.collectToMatchers(typeName)
   }
 
