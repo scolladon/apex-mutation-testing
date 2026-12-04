@@ -51,6 +51,9 @@ const delimiterDepthDelta = (ch: string): number => {
   return 0
 }
 
+const identifierSet = (names: ReadonlySet<string>): Set<string> =>
+  new Set([...names].map(name => name.toLowerCase()))
+
 const hasFinal = (modifiers: ModifierContext[]): boolean =>
   modifiers.some(m => m.FINAL() !== undefined)
 
@@ -62,6 +65,7 @@ class TypeDiscoverListener implements ApexParserListener {
   private currentScopeVariables: Map<string, string> = new Map()
   private _finalScopes: Map<string, Set<string>> = new Map()
   private _finalFields: Set<string> = new Set()
+  private _nonFinalFields: Set<string> = new Set()
   private currentScopeFinals: Set<string> = new Set()
 
   constructor(private matchers: TypeMatcher[]) {}
@@ -78,8 +82,14 @@ class TypeDiscoverListener implements ApexParserListener {
     return this._classFields
   }
 
+  // Fields are one table across the outer class and its inner classes, so a
+  // name is final only when every field declared with it is final.
   get finalDeclarations(): FinalDeclarations {
-    return { scopes: this._finalScopes, fields: this._finalFields }
+    const nonFinal = identifierSet(this._nonFinalFields)
+    const fields = new Set(
+      [...identifierSet(this._finalFields)].filter(name => !nonFinal.has(name))
+    )
+    return { scopes: this._finalScopes, fields }
   }
 
   private openScope(key: string): void {
@@ -228,7 +238,9 @@ class TypeDiscoverListener implements ApexParserListener {
       ctx.typeRef().text,
       ctx.variableDeclarators(),
       this._classFields,
-      hasFinal(declaration.modifier()) ? this._finalFields : undefined
+      hasFinal(declaration.modifier())
+        ? this._finalFields
+        : this._nonFinalFields
     )
   }
 
@@ -255,13 +267,13 @@ class TypeDiscoverListener implements ApexParserListener {
     typeName: string,
     declarators: VariableDeclaratorsContext,
     target: Map<string, string>,
-    finals: Set<string> | undefined
+    names: Set<string> | undefined
   ): void {
     this.collectToMatchers(typeName)
     for (const declarator of declarators.variableDeclarator()) {
       const name = declarator.id().text
       target.set(name, typeName.toLowerCase())
-      finals?.add(name)
+      names?.add(name)
     }
   }
 

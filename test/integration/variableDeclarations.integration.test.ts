@@ -84,6 +84,17 @@ describe('Variable declarations', () => {
         line: 4,
       },
       {
+        title: 'a final field sharing its name with a final inner-class field',
+        code: `public class C {
+  private final Integer n = 1;
+  public void m() {
+    Integer y = n;
+  }
+  public class I { private final Integer n = 2; }
+}`,
+        line: 4,
+      },
+      {
         title: 'a final parameter read in another case',
         code: `public class C {
   public void m(final Integer n) {
@@ -137,6 +148,17 @@ describe('Variable declarations', () => {
   }
 }`,
         line: 5,
+      },
+      {
+        title: 'an outer field sharing its name with a final inner-class field',
+        code: `public class C {
+  private Integer n = 1;
+  public void m() {
+    Integer y = n;
+  }
+  public class I { private final Integer N = 2; }
+}`,
+        line: 4,
       },
       {
         title: 'a non-final constructor parameter',
