@@ -253,9 +253,9 @@ It is a throwaway credential for a server bound to `127.0.0.1`: there is nothing
 
 aer's compiler is an independent implementation of Salesforce's, and mutation testing exercises it unusually hard: a mutation tool deliberately generates invalid code, so every mutant is a compiler strictness test. Divergence lands straight in the score, because `CompileError` mutants are excluded from the denominator.
 
-Use **aer v1.3.12 or later**, where our E2E fixture scores identically against a local server and against an org — all 57 mutants, status for status.
+The plugin targets the behaviour of a Salesforce org. Supported backends are an org and the **latest** aer release; older aer releases are not supported. Any divergence found in aer is reported upstream, and a workaround in the plugin is temporary: it is removed once the latest aer release closes the gap.
 
-CI runs the E2E fixture against the latest aer release on every pull request, status for status against the org snapshot; the v1.3.12 floor is verified by hand at each plugin release. Parity is not guaranteed for every Apex construct. The number you publish or gate on should still come from an org, and a local run that disagrees with an org run on a mutant's status is [an aer bug worth reporting](https://github.com/octoberswimmer/aer-dist/issues).
+CI runs the E2E fixture against the latest aer release on every pull request, status for status against the org snapshot. Parity is not guaranteed for every Apex construct. The number you publish or gate on should still come from an org, and a local run that disagrees with an org run on a mutant's status is [an aer bug worth reporting](https://github.com/octoberswimmer/aer-dist/issues).
 
 #### Known divergences
 
@@ -268,7 +268,7 @@ Observed with aer against an org on the same source:
 
 #### Namespaces
 
-aer does not report who owns a class, so only the org's own namespace counts as owned. Source served with `aer server --default-namespace <ns>` is mutable. Source under a different `@namespace` is refused with `manageable state: none reported`.
+aer reports `ManageableState`, and mutability is decided by it exactly as on an org.
 
 #### Licensing
 
@@ -333,7 +333,7 @@ The config file supports the following attributes:
 | `mutators.exclude`    | `string[]` | Apply all operators except these                                                                                  |
 | `testMethods.include` | `string[]` | Only use these test methods to evaluate mutations                                                                 |
 | `testMethods.exclude` | `string[]` | Use all test methods except these                                                                                 |
-| `threshold`           | `number`   | Minimum mutation score (0–100) required for the command to succeed                                                |
+| `threshold`           | `number`   | Minimum mutation score (0–100) required for the command to succeed; not applied when no mutant is scored          |
 | `skipPatterns`        | `string[]` | RE2 regex patterns to skip lines from mutation (e.g., `System\\.debug`)                                           |
 | `lines`               | `string[]` | Line ranges to restrict mutation to (e.g., `1-10`, `42`)                                                          |
 | `mutationGrouping`    | `boolean`  | Pack mutations with disjoint tests into one deploy + run (clique → DSATUR → exact coloring). Off by default.      |
@@ -399,6 +399,8 @@ Set a minimum mutation score (0–100). The command fails with a non-zero exit c
 ```sh
 sf apex mutation test run --apex-class MyClass --test-class MyClassTest --threshold 80
 ```
+
+When no mutant is scored the score is n/a (`null` in `--json`) and the threshold is not applied.
 
 #### Skip Patterns
 
@@ -631,6 +633,8 @@ Score = Killed / (Killed + Survived + NoCoverage) * 100
 - **Ignored** mutants are excluded from the total like CompileError: they were disabled by a comment and never run.
 - **Survived** and **NoCoverage** mutants lower your score because they represent undetected changes.
 
+When every mutant is excluded (CompileError, RuntimeError, Ignored) there is no score: the log reads `Mutation score: n/a (no mutant was scored)` and the HTML report shows N/A.
+
 A higher score means your tests are better at catching real bugs. Aim to reduce survived mutants by adding targeted assertions for the specific logic each surviving mutation affected.
 
 <!-- markdownlint-disable MD040 -->
@@ -667,7 +671,7 @@ FLAGS
                                      section and its top-level "threshold"
       --exclude-mutators=<value>...  Mutator names to exclude
       --include-mutators=<value>...  Mutator names to include (e.g. DecisionOperator, ConnectorBypass)
-      --threshold=<value>            Minimum mutation score (0-100) required for the command to succeed
+      --threshold=<value>            Minimum mutation score (0-100) required for the command to succeed; not applied when no mutant is scored
 
 GLOBAL FLAGS
   --flags-dir=<value>  Import flag values from a directory.
@@ -754,7 +758,7 @@ FLAGS
                                          lower bound → DSATUR heuristic → exact backtracking coloring. Off by default.
       --test-suite=<value>...            Apex test suite name(s) whose classes define the mutation perimeter. Repeat the
                                          flag or pass a comma-delimited list. Suite names are case-sensitive.
-      --threshold=<value>                Minimum mutation score (0-100) required for the command to succeed
+      --threshold=<value>                Minimum mutation score (0-100) required for the command to succeed; not applied when no mutant is scored
 
 GLOBAL FLAGS
   --flags-dir=<value>  Import flag values from a directory.
