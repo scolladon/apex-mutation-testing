@@ -60,7 +60,7 @@ const createMethodCallExpression = (
     start: TestUtil.createToken(1, 0),
     stop: TestUtil.createToken(1, methodCallText.length),
     childCount: 1,
-    parent: null,
+    parent: undefined,
     children: [],
     getChild: () => null,
   } as unknown as ParserRuleContext
@@ -75,7 +75,7 @@ const createDotExpression = (text: string): ParserRuleContext => {
     start: TestUtil.createToken(1, 0),
     stop: TestUtil.createToken(1, text.length),
     childCount: 1,
-    parent: null,
+    parent: undefined,
     children: [],
     getChild: () => null,
   } as unknown as ParserRuleContext

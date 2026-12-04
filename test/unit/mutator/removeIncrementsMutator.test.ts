@@ -604,7 +604,7 @@ describe('RemoveIncrementsMutator', () => {
 
         // Parent chain ends without a ReturnStatementContext
         const blockCtx = {
-          parent: null,
+          parent: undefined,
         } as unknown as ParserRuleContext
 
         const ctx = {

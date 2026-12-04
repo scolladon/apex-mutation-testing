@@ -543,6 +543,23 @@ describe('TypeRegistry', () => {
       }
     )
 
+    it('Given a String variable read in another case, When isNumericOperand, Then returns false', () => {
+      // Arrange
+      const sut = new TypeRegistry(
+        new Map(),
+        new Map([['myMethod', new Map([['s', 'String']])]]),
+        new Map(),
+        NO_FINALS,
+        []
+      )
+
+      // Act
+      const result = sut.isNumericOperand('myMethod', 'S')
+
+      // Assert
+      expect(result).toBe(false)
+    })
+
     it('Given string literal expression, When isNumericOperand, Then returns false', () => {
       // Arrange
       const registry = new TypeRegistry(
@@ -1063,6 +1080,27 @@ describe('TypeRegistry', () => {
         scope: SCOPE,
         name: 'other',
         expected: false,
+      },
+      {
+        title: 'a final local read in another case',
+        locals: [['n', 'integer']] as [string, string][],
+        fields: [] as [string, string][],
+        finals: {
+          scopes: new Map([[SCOPE, new Set(['n'])]]),
+          fields: new Set<string>(),
+        },
+        scope: SCOPE,
+        name: 'N',
+        expected: true,
+      },
+      {
+        title: 'a final field read in another case',
+        locals: [] as [string, string][],
+        fields: [['n', 'integer']] as [string, string][],
+        finals: { scopes: new Map(), fields: new Set(['n']) },
+        scope: SCOPE,
+        name: 'N',
+        expected: true,
       },
       {
         title: 'an unknown scope key and a final field',

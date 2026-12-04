@@ -47,11 +47,11 @@ export function findAncestor(
   ctx: ParserRuleContext,
   matches: (node: ParserRuleContext) => boolean
 ): ParserRuleContext | undefined {
-  let current = ctx.parent as ParserRuleContext | undefined
+  let current = ctx.parent
   while (current && !matches(current)) {
-    current = current.parent as ParserRuleContext | undefined
+    current = current.parent
   }
-  return current ?? undefined
+  return current
 }
 
 const isMethod = (node: ParserRuleContext): boolean =>
