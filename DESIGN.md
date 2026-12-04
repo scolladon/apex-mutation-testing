@@ -1048,7 +1048,12 @@ declarator of a declaration, each with the declared type read from `typeRef()` /
 `variableDeclarators()`. Finality is collected from the modifiers of locals, parameters and fields
 (through `ClassBodyDeclaration`) into a `FinalDeclarations` value — final names per scope plus
 final field names — passed to the `TypeRegistry` constructor next to the method table, the
-variable scopes, the class fields and the matchers.
+variable scopes, the class fields and the matchers. The registry lower-cases every variable and
+field name, and every looked-up name, because Apex identifiers are case-insensitive: `N` reads the
+same final `n`. Class fields, and their finality, are one table for the outer class and all its
+inner classes: a final field of an inner class also marks a same-named field of the outer class
+final, so the unary insertion on that outer field is skipped (a missed mutant, never a wasted
+one).
 
 ### Phase 2: Type Resolution at Mutation Time
 

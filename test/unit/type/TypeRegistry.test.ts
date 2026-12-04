@@ -935,7 +935,7 @@ describe('TypeRegistry', () => {
 
     it.each([
       {
-        title: 'coarse types with different spellings',
+        title: 'primitive types with different spellings',
         a: resolved(APEX_TYPE.INTEGER, 'Integer'),
         b: resolved(APEX_TYPE.INTEGER, 'integer'),
         expected: true,
@@ -977,7 +977,7 @@ describe('TypeRegistry', () => {
         expected: false,
       },
       {
-        title: 'different coarse types',
+        title: 'different primitive types',
         a: resolved(APEX_TYPE.INTEGER, 'Integer'),
         b: resolved(APEX_TYPE.LONG, 'Integer'),
         expected: false,

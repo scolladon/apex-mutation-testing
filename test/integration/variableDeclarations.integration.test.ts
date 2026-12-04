@@ -6,7 +6,7 @@ import { AliasTypeMatcher } from '../../src/service/typeMatcher.js'
 import { CLASS_SCOPE } from '../../src/type/scopeKey.js'
 
 describe('Variable declarations', () => {
-  const unaryOn = async (code: string, coveredLine: number) => {
+  const sut = async (code: string, coveredLine: number) => {
     const { typeRegistry, tree } = await new TypeDiscoverer()
       .withMatcher(new AliasTypeMatcher([]))
       .analyzeFull(code)
@@ -20,7 +20,7 @@ describe('Variable declarations', () => {
       .filter(m => m.mutationName === 'UnaryOperatorInsertionMutator')
   }
 
-  describe('Given a final declaration read on a covered line', () => {
+  describe('Given an operand a unary operator cannot write', () => {
     it.each([
       {
         title: 'a final method parameter',
@@ -83,11 +83,41 @@ describe('Variable declarations', () => {
 }`,
         line: 4,
       },
+      {
+        title: 'a final parameter read in another case',
+        code: `public class C {
+  public void m(final Integer n) {
+    Integer y = N;
+  }
+}`,
+        line: 3,
+      },
+      {
+        title: 'a final field read in another case',
+        code: `public class C {
+  private final Integer n = 1;
+  public void m() {
+    Integer y = N;
+  }
+}`,
+        line: 4,
+      },
+      {
+        title: 'a non-numeric local read in another case',
+        code: `public class C {
+  static void debug(Object o) {}
+  public void m() {
+    String s = 'a';
+    debug(S);
+  }
+}`,
+        line: 5,
+      },
     ])(
-      'Given $title, When mutating, Then no unary operator is inserted',
+      'When mutating $title, Then no unary operator is inserted',
       async ({ code, line }) => {
-        // Arrange & Act
-        const result = await unaryOn(code, line)
+        // Act
+        const result = await sut(code, line)
 
         // Assert
         expect(result).toHaveLength(0)
@@ -119,10 +149,10 @@ describe('Variable declarations', () => {
         line: 4,
       },
     ])(
-      'Given $title, When mutating, Then the four unary operators are inserted',
+      'When mutating $title, Then the four unary operators are inserted',
       async ({ code, line }) => {
-        // Arrange & Act
-        const result = await unaryOn(code, line)
+        // Act
+        const result = await sut(code, line)
 
         // Assert
         expect(result).toHaveLength(4)
@@ -192,8 +222,8 @@ describe('Variable declarations', () => {
     ])(
       'Given $title read on a covered line, When mutating, Then $expected unary mutations are created',
       async ({ code, line, expected }) => {
-        // Arrange & Act
-        const result = await unaryOn(code, line)
+        // Act
+        const result = await sut(code, line)
 
         // Assert
         expect(result).toHaveLength(expected)

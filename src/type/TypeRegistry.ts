@@ -8,19 +8,6 @@ export interface ResolvedType {
   elementType?: string
 }
 
-const COARSE_TYPES: ReadonlySet<ApexType> = new Set([
-  APEX_TYPE.BOOLEAN,
-  APEX_TYPE.INTEGER,
-  APEX_TYPE.LONG,
-  APEX_TYPE.DOUBLE,
-  APEX_TYPE.DECIMAL,
-  APEX_TYPE.STRING,
-  APEX_TYPE.ID,
-  APEX_TYPE.BLOB,
-  APEX_TYPE.DATE,
-  APEX_TYPE.DATETIME,
-  APEX_TYPE.TIME,
-])
 const ARRAY_SUFFIX = '[]'
 
 const canonicalTypeName = (typeName: string): string => {
@@ -32,8 +19,7 @@ const canonicalTypeName = (typeName: string): string => {
 
 export const isSameType = (a: ResolvedType, b: ResolvedType): boolean =>
   a.apexType === b.apexType &&
-  (COARSE_TYPES.has(a.apexType) ||
-    canonicalTypeName(a.typeName) === canonicalTypeName(b.typeName))
+  canonicalTypeName(a.typeName) === canonicalTypeName(b.typeName)
 
 const PRIMITIVE_TYPE_MAP: ReadonlyMap<string, ApexType> = new Map([
   ['void', APEX_TYPE.VOID],
@@ -115,25 +101,61 @@ export interface FinalDeclarations {
   readonly fields: ReadonlySet<string>
 }
 
+// Apex identifiers are case-insensitive: `n` and `N` name the same variable.
+const identifierKey = (name: string): string => name.toLowerCase()
+
+const byIdentifier = <T>(
+  entries: ReadonlyMap<string, T>
+): ReadonlyMap<string, T> =>
+  new Map([...entries].map(([name, value]) => [identifierKey(name), value]))
+
+const identifierSet = (names: ReadonlySet<string>): ReadonlySet<string> =>
+  new Set([...names].map(identifierKey))
+
 export class TypeRegistry {
+  private readonly variableScopes: ReadonlyMap<
+    string,
+    ReadonlyMap<string, string>
+  >
+  private readonly classFields: ReadonlyMap<string, string>
+  private readonly finals: FinalDeclarations
+
   constructor(
     private methodTypeTable: Map<string, ApexMethod>,
-    private variableScopes: Map<string, Map<string, string>>,
-    private classFields: Map<string, string>,
-    private finals: FinalDeclarations,
+    variableScopes: Map<string, Map<string, string>>,
+    classFields: Map<string, string>,
+    finals: FinalDeclarations,
     private matchers: TypeMatcher[]
-  ) {}
-
-  isFinal(scope: string, name: string): boolean {
-    if (this.variableScopes.get(scope)?.has(name)) {
-      return this.finals.scopes.get(scope)?.has(name) ?? false
+  ) {
+    this.variableScopes = new Map(
+      [...variableScopes].map(([scope, variables]) => [
+        scope,
+        byIdentifier(variables),
+      ])
+    )
+    this.classFields = byIdentifier(classFields)
+    this.finals = {
+      scopes: new Map(
+        [...finals.scopes].map(([scope, names]) => [
+          scope,
+          identifierSet(names),
+        ])
+      ),
+      fields: identifierSet(finals.fields),
     }
-    return this.finals.fields.has(name)
   }
 
-  isNumericOperand(methodName: string, expression: string): boolean {
+  isFinal(scope: string, name: string): boolean {
+    const key = identifierKey(name)
+    if (this.variableScopes.get(scope)?.has(key)) {
+      return this.finals.scopes.get(scope)?.has(key) ?? false
+    }
+    return this.finals.fields.has(key)
+  }
+
+  isNumericOperand(scope: string, expression: string): boolean {
     if (expression.includes("'")) return false
-    const resolved = this.resolveType(methodName, expression)
+    const resolved = this.resolveType(scope, expression)
     if (!resolved) return true
     return NUMERIC_TYPES.has(resolved.apexType)
   }
@@ -143,9 +165,14 @@ export class TypeRegistry {
     return !!resolved && NUMERIC_TYPES.has(resolved.apexType)
   }
 
-  resolveType(methodName: string, expression?: string): ResolvedType | null {
+  // Without an expression the key is a method name (return type lookup);
+  // with one it is the member scope the expression is read in.
+  resolveType(
+    methodNameOrScope: string,
+    expression?: string
+  ): ResolvedType | null {
     if (expression === undefined) {
-      return this.resolveMethodReturnType(methodName)
+      return this.resolveMethodReturnType(methodNameOrScope)
     }
 
     if (expression.includes('(')) {
@@ -153,10 +180,10 @@ export class TypeRegistry {
     }
 
     if (expression.includes('.')) {
-      return this.resolveDottedExpression(methodName, expression)
+      return this.resolveDottedExpression(methodNameOrScope, expression)
     }
 
-    return this.resolveVariable(methodName, expression)
+    return this.resolveVariable(methodNameOrScope, expression)
   }
 
   private resolveMethodReturnType(methodName: string): ResolvedType | null {
@@ -180,14 +207,14 @@ export class TypeRegistry {
   }
 
   private resolveDottedExpression(
-    methodName: string,
+    scope: string,
     expression: string
   ): ResolvedType | null {
     const dotIndex = expression.indexOf('.')
     const rootVar = expression.substring(0, dotIndex)
     const fieldName = expression.substring(dotIndex + 1)
 
-    const rootType = this.findVariableType(methodName, rootVar)
+    const rootType = this.findVariableType(scope, rootVar)
     if (!rootType) {
       return null
     }
@@ -208,10 +235,10 @@ export class TypeRegistry {
   }
 
   private resolveVariable(
-    methodName: string,
+    scope: string,
     expression: string
   ): ResolvedType | null {
-    const typeName = this.findVariableType(methodName, expression)
+    const typeName = this.findVariableType(scope, expression)
     if (!typeName) {
       return null
     }
@@ -221,16 +248,13 @@ export class TypeRegistry {
     }
   }
 
-  private findVariableType(
-    methodName: string,
-    varName: string
-  ): string | undefined {
-    const methodScope = this.variableScopes.get(methodName)
-    const scopeType = methodScope?.get(varName)
+  private findVariableType(scope: string, varName: string): string | undefined {
+    const key = identifierKey(varName)
+    const scopeType = this.variableScopes.get(scope)?.get(key)
     if (scopeType) {
       return scopeType
     }
-    return this.classFields.get(varName)
+    return this.classFields.get(key)
   }
 
   private classifyType(typeName: string): ApexType {
